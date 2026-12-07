@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   calculateTourCost,
-  optimizeRoute,
+  optimizeFleet,
 } from '../services/optimizer.js';
 import {
   geocodeAddress,
@@ -10,10 +10,12 @@ import {
   reverseGeocode,
 } from '../services/osrmService.js';
 import {
+  VALID_STATUSES,
   deleteRoute,
   getRouteById,
   listRoutes,
   saveRoute,
+  updateStopStatus,
 } from '../db.js';
 
 const router = Router();
@@ -63,13 +65,15 @@ router.get('/reverse-geocode', async (req, res) => {
   return res.json(result);
 });
 
-router.post('/routes/optimize', async (req, res) => {
+async function handleOptimize(req, res) {
   try {
     const {
       stops,
       roundTrip = true,
       useRoadMatrix = true,
       optimizeBy = 'duration',
+      numDrivers = 1,
+      maxCapacityKg = 50,
       save = false,
       name = '',
     } = req.body || {};
@@ -83,7 +87,14 @@ router.post('/routes/optimize', async (req, res) => {
     for (let i = 0; i < stops.length; i += 1) {
       const lat = Number(stops[i]?.lat);
       const lng = Number(stops[i]?.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
         return res.status(400).json({
           error: `Stop #${i + 1} has invalid latitude/longitude coordinates.`,
         });
@@ -99,17 +110,62 @@ router.post('/routes/optimize', async (req, res) => {
         : roadMatrix.durations
       : null;
 
-    const optimized = optimizeRoute(orderedInput, {
+    const parsedCap = Number(maxCapacityKg);
+    const effectiveCapKg = Number.isFinite(parsedCap) && parsedCap > 0 ? parsedCap : 50;
+
+    const fleet = optimizeFleet(orderedInput, {
       roundTrip: Boolean(roundTrip),
       matrix: optimizationMatrix,
+      numDrivers: Number(numDrivers) || 1,
+      maxCapacityKg: effectiveCapKg,
     });
 
-    const roadRoute = await getRoadRoute(optimized.orderedStops, {
-      roundTrip: Boolean(roundTrip),
-    });
+    const driverRoutes = await Promise.all(
+      fleet.drivers.map(async (driver) => {
+        const roadRoute = await getRoadRoute(driver.orderedStops, {
+          roundTrip: Boolean(roundTrip),
+        });
 
-    // Compute accurate baseline unoptimized metrics for comparison
-    let unoptimizedDistanceKm = optimized.unoptimizedDistanceKm;
+        const stopsWithLegs = driver.orderedStops.map((stop, idx) => {
+          const incomingLeg = idx > 0 ? roadRoute.legs[idx - 1] : null;
+          return {
+            ...stop,
+            stopOrder: idx,
+            driverIndex: driver.driverIndex,
+            legDistanceKm: incomingLeg ? incomingLeg.distanceKm : 0,
+            legDurationMin: incomingLeg ? incomingLeg.durationMin : 0,
+          };
+        });
+
+        return {
+          driverIndex: driver.driverIndex,
+          name: driver.name,
+          color: driver.color,
+          totalDistanceKm: roadRoute.totalDistanceKm,
+          totalDurationMin: roadRoute.totalDurationMin,
+          totalWeightKg: driver.totalWeightKg,
+          maxCapacityKg: driver.maxCapacityKg,
+          capacityWarning: driver.capacityWarning,
+          routingSource: roadRoute.routingSource,
+          stops: stopsWithLegs,
+          legs: roadRoute.legs,
+          geometry: roadRoute.geometry,
+        };
+      })
+    );
+
+    const totalDistanceKm = Number(
+      driverRoutes.reduce((sum, d) => sum + d.totalDistanceKm, 0).toFixed(2)
+    );
+    const totalDurationMin = Number(
+      driverRoutes.reduce((sum, d) => sum + d.totalDurationMin, 0).toFixed(1)
+    );
+    const maxDriverDurationMin = Number(
+      Math.max(...driverRoutes.map((d) => d.totalDurationMin), 0).toFixed(1)
+    );
+
+    // Baseline unoptimized comparison (single vehicle visiting all stops in input order)
+    let unoptimizedDistanceKm = fleet.unoptimizedDistanceKm;
     let unoptimizedDurationMin = Number(((unoptimizedDistanceKm / 38) * 60).toFixed(1));
 
     if (roadMatrix) {
@@ -120,49 +176,60 @@ router.post('/routes/optimize', async (req, res) => {
       unoptimizedDurationMin = Number((rawDurSeconds / 60).toFixed(1));
     }
 
-    // Ensure baseline is never lower than optimized when using same road network
-    if (unoptimizedDistanceKm < roadRoute.totalDistanceKm && roadMatrix) {
-      // Road route API & table API can differ slightly; keep baseline consistent
-      unoptimizedDistanceKm = Math.max(unoptimizedDistanceKm, roadRoute.totalDistanceKm);
+    if (unoptimizedDistanceKm < totalDistanceKm && roadMatrix && driverRoutes.length === 1) {
+      unoptimizedDistanceKm = Math.max(unoptimizedDistanceKm, totalDistanceKm);
     }
 
-    const savingsKm = Number(Math.max(0, unoptimizedDistanceKm - roadRoute.totalDistanceKm).toFixed(2));
-    const timeSavedMin = Number(Math.max(0, unoptimizedDurationMin - roadRoute.totalDurationMin).toFixed(1));
+    const savingsKm = Number(Math.max(0, unoptimizedDistanceKm - totalDistanceKm).toFixed(2));
+    const timeSavedMin = Number(Math.max(0, unoptimizedDurationMin - maxDriverDurationMin).toFixed(1));
     const savingsPercent =
       unoptimizedDistanceKm > 0
         ? Number(((savingsKm / unoptimizedDistanceKm) * 100).toFixed(1))
-        : optimized.savingsPercent;
+        : fleet.savingsPercent;
 
-    const stopsWithLegs = optimized.orderedStops.map((stop, idx) => {
-      const incomingLeg = idx > 0 ? roadRoute.legs[idx - 1] : null;
-      return {
-        ...stop,
-        stopOrder: idx,
-        legDistanceKm: incomingLeg ? incomingLeg.distanceKm : 0,
-        legDurationMin: incomingLeg ? incomingLeg.durationMin : 0,
-      };
-    });
+    // Combined stop list with depot once + all driver stops in order
+    const combinedStops =
+      driverRoutes.length === 1
+        ? driverRoutes[0].stops
+        : [
+            { ...driverRoutes[0].stops[0], driverIndex: 0, stopOrder: 0 },
+            ...driverRoutes.flatMap((d) => d.stops.filter((s) => !s.isDepot)),
+          ].map((s, idx) => ({ ...s, stopOrder: idx }));
+
+    const primaryDriver = driverRoutes[0];
+    const allRoutingSources = driverRoutes.map((d) => d.routingSource);
+    const routingSource = allRoutingSources.every((s) => s === 'osrm') ? 'osrm' : 'fallback';
 
     const payload = {
-      name: String(name || '').trim() || `Route (${stopsWithLegs.length} stops)`,
+      name:
+        String(name || '').trim() ||
+        (driverRoutes.length > 1
+          ? `Fleet Route (${driverRoutes.length} drivers, ${combinedStops.length} stops)`
+          : `Route (${combinedStops.length} stops)`),
       roundTrip: Boolean(roundTrip),
-      routingSource: roadRoute.routingSource,
+      routingSource,
       matrixSource: roadMatrix ? 'osrm-table' : 'haversine',
-      totalDistanceKm: roadRoute.totalDistanceKm,
-      totalDurationMin: roadRoute.totalDurationMin,
+      numDrivers: driverRoutes.length,
+      maxCapacityKg: effectiveCapKg,
+      totalWeightKg: fleet.totalWeightKg,
+      capacityWarning: driverRoutes.some((d) => d.capacityWarning),
+      totalDistanceKm,
+      totalDurationMin,
+      maxDriverDurationMin,
       unoptimizedDistanceKm,
       unoptimizedDurationMin,
       savingsKm,
       timeSavedMin,
       savingsPercent,
-      stops: stopsWithLegs,
-      legs: roadRoute.legs,
-      geometry: roadRoute.geometry,
+      stops: combinedStops,
+      legs: primaryDriver ? primaryDriver.legs : [],
+      geometry: primaryDriver ? primaryDriver.geometry : [],
+      drivers: driverRoutes,
     };
 
     if (save) {
       const saved = saveRoute(payload);
-      return res.json({ ...payload, savedRoute: saved });
+      return res.json({ ...payload, savedRoute: saved, stops: saved.stops });
     }
 
     return res.json(payload);
@@ -171,6 +238,33 @@ router.post('/routes/optimize', async (req, res) => {
       error: 'Failed to optimize route.',
       details: err.message,
     });
+  }
+}
+
+router.post('/optimize', handleOptimize);
+router.post('/routes/optimize', handleOptimize);
+
+router.patch('/stops/:id/status', (req, res) => {
+  const stopId = Number(req.params.id);
+  if (!Number.isInteger(stopId) || stopId <= 0) {
+    return res.status(400).json({ error: 'Invalid stop ID.' });
+  }
+
+  const status = String(req.body?.status || '');
+  if (!VALID_STATUSES.includes(status)) {
+    return res.status(400).json({
+      error: `Invalid status. Allowed values: ${VALID_STATUSES.join(', ')}`,
+    });
+  }
+
+  try {
+    const updated = updateStopStatus(stopId, status);
+    if (!updated) {
+      return res.status(404).json({ error: 'Stop not found in saved routes.' });
+    }
+    return res.json({ stop: updated });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to update stop status.', details: err.message });
   }
 });
 
@@ -214,6 +308,9 @@ router.post('/routes', (req, res) => {
       savingsPercent: Number(body.savingsPercent) || 0,
       roundTrip: Boolean(body.roundTrip ?? true),
       routingSource: body.routingSource || 'osrm',
+      numDrivers: Number(body.numDrivers) || 1,
+      maxCapacityKg: Number(body.maxCapacityKg) || 50,
+      drivers: Array.isArray(body.drivers) ? body.drivers : [],
       geometry: Array.isArray(body.geometry) ? body.geometry : [],
       legs: Array.isArray(body.legs) ? body.legs : [],
       stops: body.stops,

@@ -57,7 +57,9 @@ export default function HistoryDrawer({
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-slate-100 truncate">{route.name}</h3>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      {route.stopCount} stops · {route.roundTrip ? 'Round Trip' : 'One-Way'} ·{' '}
+                      {route.stopCount} stops
+                      {route.numDrivers > 1 ? ` · ${route.numDrivers} drivers` : ''} ·{' '}
+                      {route.roundTrip ? 'Round Trip' : 'One-Way'} ·{' '}
                       {new Date(`${route.createdAt}Z`).toLocaleString()}
                     </p>
                   </div>

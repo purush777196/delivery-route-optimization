@@ -43,6 +43,35 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_route_stops_route_id ON route_stops(route_id, stop_order);
 `);
 
+function safeAddColumn(table, columnDef) {
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${columnDef}`);
+  } catch {
+    // Column already exists
+  }
+}
+
+// Phase 5 migrations on route_stops
+safeAddColumn('route_stops', 'weight_kg REAL DEFAULT 2.0');
+safeAddColumn('route_stops', "time_window TEXT DEFAULT 'Anytime'");
+safeAddColumn('route_stops', "status TEXT DEFAULT 'Pending'");
+safeAddColumn('route_stops', "priority TEXT DEFAULT 'normal'");
+safeAddColumn('route_stops', 'driver_index INTEGER DEFAULT 0');
+
+// Phase 5 fleet metadata columns on routes
+safeAddColumn('routes', 'num_drivers INTEGER DEFAULT 1');
+safeAddColumn('routes', 'max_capacity_kg REAL DEFAULT 50.0');
+safeAddColumn('routes', "drivers_json TEXT DEFAULT '[]'");
+
+export const VALID_TIME_WINDOWS = [
+  'Anytime',
+  'Morning (9-12)',
+  'Afternoon (12-4)',
+  'Evening (4-8)',
+];
+
+export const VALID_STATUSES = ['Pending', 'Delivered', 'Skipped'];
+
 const insertRouteStmt = db.prepare(`
   INSERT INTO routes (
     name,
@@ -55,7 +84,10 @@ const insertRouteStmt = db.prepare(`
     round_trip,
     routing_source,
     geometry_json,
-    legs_json
+    legs_json,
+    num_drivers,
+    max_capacity_kg,
+    drivers_json
   ) VALUES (
     @name,
     @totalDistanceKm,
@@ -67,7 +99,10 @@ const insertRouteStmt = db.prepare(`
     @roundTrip,
     @routingSource,
     @geometryJson,
-    @legsJson
+    @legsJson,
+    @numDrivers,
+    @maxCapacityKg,
+    @driversJson
   )
 `);
 
@@ -81,7 +116,12 @@ const insertStopStmt = db.prepare(`
     lng,
     is_depot,
     leg_distance_km,
-    leg_duration_min
+    leg_duration_min,
+    weight_kg,
+    time_window,
+    status,
+    priority,
+    driver_index
   ) VALUES (
     @routeId,
     @stopOrder,
@@ -91,7 +131,12 @@ const insertStopStmt = db.prepare(`
     @lng,
     @isDepot,
     @legDistanceKm,
-    @legDurationMin
+    @legDurationMin,
+    @weightKg,
+    @timeWindow,
+    @status,
+    @priority,
+    @driverIndex
   )
 `);
 
@@ -108,12 +153,22 @@ const saveRouteTransaction = db.transaction((routeData) => {
     routingSource: routeData.routingSource || 'osrm',
     geometryJson: JSON.stringify(routeData.geometry || []),
     legsJson: JSON.stringify(routeData.legs || []),
+    numDrivers: Number(routeData.numDrivers) || 1,
+    maxCapacityKg: Number(routeData.maxCapacityKg) || 50,
+    driversJson: JSON.stringify(routeData.drivers || []),
   });
 
   const routeId = Number(info.lastInsertRowid);
   const stops = routeData.stops || [];
 
   stops.forEach((stop, index) => {
+    const weight = stop.isDepot ? 0 : Number(stop.weightKg ?? 2.0);
+    const timeWindow = VALID_TIME_WINDOWS.includes(stop.timeWindow)
+      ? stop.timeWindow
+      : 'Anytime';
+    const status = VALID_STATUSES.includes(stop.status) ? stop.status : 'Pending';
+    const priority = stop.priority === 'high' ? 'high' : 'normal';
+
     insertStopStmt.run({
       routeId,
       stopOrder: index,
@@ -124,6 +179,11 @@ const saveRouteTransaction = db.transaction((routeData) => {
       isDepot: stop.isDepot ? 1 : 0,
       legDistanceKm: stop.legDistanceKm ?? 0,
       legDurationMin: stop.legDurationMin ?? 0,
+      weightKg: Number.isFinite(weight) ? weight : 2.0,
+      timeWindow,
+      status,
+      priority,
+      driverIndex: Number(stop.driverIndex) || 0,
     });
   });
 
@@ -147,6 +207,8 @@ export function listRoutes() {
       r.savings_percent,
       r.round_trip,
       r.routing_source,
+      r.num_drivers,
+      r.max_capacity_kg,
       r.created_at,
       COUNT(s.id) AS stop_count
     FROM routes r
@@ -166,6 +228,8 @@ export function listRoutes() {
     savingsPercent: row.savings_percent,
     roundTrip: Boolean(row.round_trip),
     routingSource: row.routing_source,
+    numDrivers: row.num_drivers || 1,
+    maxCapacityKg: row.max_capacity_kg || 50,
     stopCount: row.stop_count,
     createdAt: row.created_at,
   }));
@@ -186,6 +250,9 @@ export function getRouteById(id) {
       routing_source,
       geometry_json,
       legs_json,
+      num_drivers,
+      max_capacity_kg,
+      drivers_json,
       created_at
     FROM routes
     WHERE id = ?
@@ -203,11 +270,41 @@ export function getRouteById(id) {
       lng,
       is_depot,
       leg_distance_km,
-      leg_duration_min
+      leg_duration_min,
+      weight_kg,
+      time_window,
+      status,
+      priority,
+      driver_index
     FROM route_stops
     WHERE route_id = ?
     ORDER BY stop_order ASC
   `).all(id);
+
+  const stops = stopRows.map((s) => ({
+    id: s.id,
+    dbId: s.id,
+    stopOrder: s.stop_order,
+    label: s.label,
+    address: s.address,
+    lat: s.lat,
+    lng: s.lng,
+    isDepot: Boolean(s.is_depot),
+    legDistanceKm: s.leg_distance_km,
+    legDurationMin: s.leg_duration_min,
+    weightKg: s.weight_kg ?? 2.0,
+    timeWindow: s.time_window || 'Anytime',
+    status: s.status || 'Pending',
+    priority: s.priority || 'normal',
+    driverIndex: s.driver_index ?? 0,
+  }));
+
+  let drivers = [];
+  try {
+    drivers = JSON.parse(row.drivers_json || '[]');
+  } catch {
+    drivers = [];
+  }
 
   return {
     id: row.id,
@@ -220,20 +317,67 @@ export function getRouteById(id) {
     savingsPercent: row.savings_percent,
     roundTrip: Boolean(row.round_trip),
     routingSource: row.routing_source,
+    numDrivers: row.num_drivers || 1,
+    maxCapacityKg: row.max_capacity_kg || 50,
+    drivers,
     geometry: JSON.parse(row.geometry_json || '[]'),
     legs: JSON.parse(row.legs_json || '[]'),
     createdAt: row.created_at,
-    stops: stopRows.map((s) => ({
-      id: s.id,
-      stopOrder: s.stop_order,
-      label: s.label,
-      address: s.address,
-      lat: s.lat,
-      lng: s.lng,
-      isDepot: Boolean(s.is_depot),
-      legDistanceKm: s.leg_distance_km,
-      legDurationMin: s.leg_duration_min,
-    })),
+    stops,
+  };
+}
+
+export function updateStopStatus(stopId, status) {
+  if (!VALID_STATUSES.includes(status)) {
+    throw new Error(`Invalid status. Expected one of: ${VALID_STATUSES.join(', ')}`);
+  }
+
+  const info = db.prepare(`
+    UPDATE route_stops
+    SET status = ?
+    WHERE id = ?
+  `).run(status, stopId);
+
+  if (info.changes === 0) return null;
+
+  const updated = db.prepare(`
+    SELECT
+      id,
+      route_id,
+      stop_order,
+      label,
+      address,
+      lat,
+      lng,
+      is_depot,
+      leg_distance_km,
+      leg_duration_min,
+      weight_kg,
+      time_window,
+      status,
+      priority,
+      driver_index
+    FROM route_stops
+    WHERE id = ?
+  `).get(stopId);
+
+  return {
+    id: updated.id,
+    dbId: updated.id,
+    routeId: updated.route_id,
+    stopOrder: updated.stop_order,
+    label: updated.label,
+    address: updated.address,
+    lat: updated.lat,
+    lng: updated.lng,
+    isDepot: Boolean(updated.is_depot),
+    legDistanceKm: updated.leg_distance_km,
+    legDurationMin: updated.leg_duration_min,
+    weightKg: updated.weight_kg ?? 2.0,
+    timeWindow: updated.time_window || 'Anytime',
+    status: updated.status || 'Pending',
+    priority: updated.priority || 'normal',
+    driverIndex: updated.driver_index ?? 0,
   };
 }
 

@@ -26,26 +26,50 @@ const TILE_LAYERS = {
   },
 };
 
-function createMarkerIcon(index, isDepot) {
-  const label = isDepot ? 'D' : String(index);
+const DRIVER_COLORS = [
+  '#10b981',
+  '#0ea5e9',
+  '#f59e0b',
+  '#ec4899',
+  '#8b5cf6',
+  '#14b8a6',
+  '#f97316',
+  '#6366f1',
+];
+
+function createMarkerIcon(index, isDepot, { driverColor, status, isUpcoming }) {
+  const label = isDepot ? 'D' : status === 'Delivered' ? '✓' : String(index);
   const bg = isDepot
     ? 'linear-gradient(135deg, #10b981, #059669)'
-    : 'linear-gradient(135deg, #0ea5e9, #2563eb)';
-  const ring = isDepot ? 'rgba(16, 185, 129, 0.35)' : 'rgba(14, 165, 233, 0.35)';
+    : status === 'Delivered'
+    ? '#059669'
+    : status === 'Skipped'
+    ? '#64748b'
+    : driverColor || 'linear-gradient(135deg, #0ea5e9, #2563eb)';
+
+  const ring = isUpcoming
+    ? 'rgba(251, 191, 36, 0.75)'
+    : isDepot
+    ? 'rgba(16, 185, 129, 0.35)'
+    : 'rgba(14, 165, 233, 0.3)';
+
+  const borderColor = isUpcoming ? '#fbbf24' : '#ffffff';
+  const ringWidth = isUpcoming ? '6px' : '4px';
+  const size = isUpcoming ? 38 : 34;
 
   return L.divIcon({
     className: 'custom-div-icon',
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -18],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -(size / 2)],
     html: `
       <div style="
-        width: 34px;
-        height: 34px;
+        width: ${size}px;
+        height: ${size}px;
         border-radius: 9999px;
         background: ${bg};
-        border: 2.5px solid #ffffff;
-        box-shadow: 0 0 0 4px ${ring}, 0 6px 14px rgba(2, 6, 23, 0.45);
+        border: 2.5px solid ${borderColor};
+        box-shadow: 0 0 0 ${ringWidth} ${ring}, 0 6px 14px rgba(2, 6, 23, 0.45);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -53,7 +77,34 @@ function createMarkerIcon(index, isDepot) {
         font-weight: 800;
         font-size: 13px;
         line-height: 1;
+        transition: transform 0.2s ease;
       ">${label}</div>
+    `,
+  });
+}
+
+function createTruckIcon(bearing = 0) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    iconSize: [42, 42],
+    iconAnchor: [21, 21],
+    html: `
+      <div style="
+        width: 42px;
+        height: 42px;
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #38bdf8, #0284c7);
+        border: 3px solid #ffffff;
+        box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35), 0 8px 20px rgba(2, 6, 23, 0.55);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transform: rotate(${Math.round(bearing)}deg);
+      ">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L19 21l-7-4-7 4 7-19z" fill="#ffffff"/>
+        </svg>
+      </div>
     `,
   });
 }
@@ -108,6 +159,10 @@ export default function MapView({
   optimizedRoute,
   focusedStop,
   pinMode,
+  driverMode,
+  selectedDriverIndex,
+  truckPosition,
+  upcomingStopKey,
   onTogglePinMode,
   onMapClick,
   onSetDepot,
@@ -118,7 +173,28 @@ export default function MapView({
   const [fitNonce, setFitNonce] = useState(0);
 
   const activeStops = optimizedRoute?.stops || stops;
-  const routeGeometry = optimizedRoute?.geometry || [];
+
+  const driverRoutes = useMemo(() => {
+    if (optimizedRoute?.drivers?.length) {
+      return optimizedRoute.drivers;
+    }
+    if (optimizedRoute?.geometry?.length > 1) {
+      return [
+        {
+          driverIndex: 0,
+          name: 'Driver 1',
+          color: '#10b981',
+          geometry: optimizedRoute.geometry,
+        },
+      ];
+    }
+    return [];
+  }, [optimizedRoute]);
+
+  const combinedGeometry = useMemo(
+    () => driverRoutes.flatMap((d) => d.geometry || []),
+    [driverRoutes]
+  );
 
   const originalPolyline = useMemo(() => {
     if (!originalStops || originalStops.length < 2) return [];
@@ -144,7 +220,7 @@ export default function MapView({
         <MapClickHandler enabled={pinMode} onMapClick={onMapClick} />
         <MapController
           stops={activeStops}
-          geometry={routeGeometry}
+          geometry={combinedGeometry}
           focusedStop={focusedStop}
           fitNonce={fitNonce}
         />
@@ -162,101 +238,147 @@ export default function MapView({
           />
         )}
 
-        {/* Optimized road-following polyline */}
-        {routeGeometry.length > 1 && (
-          <>
-            <Polyline
-              positions={routeGeometry}
-              pathOptions={{
-                color: '#10b981',
-                weight: 9,
-                opacity: 0.25,
-                lineCap: 'round',
-                lineJoin: 'round',
-              }}
-            />
-            <Polyline
-              positions={routeGeometry}
-              pathOptions={{
-                color: '#10b981',
-                weight: 4.5,
-                opacity: 0.95,
-                lineCap: 'round',
-                lineJoin: 'round',
-              }}
-            />
-          </>
-        )}
+        {/* Driver OSRM road-following polylines */}
+        {driverRoutes.map((driver) => {
+          if (!driver.geometry || driver.geometry.length < 2) return null;
+          const isFocusedDriver =
+            !driverMode || driver.driverIndex === selectedDriverIndex;
+          const color =
+            driver.color ||
+            DRIVER_COLORS[driver.driverIndex % DRIVER_COLORS.length];
 
-        {/* Markers */}
-        {activeStops.map((stop, idx) => (
-          <Marker
-            key={stop.id || `${stop.lat}-${stop.lng}-${idx}`}
-            position={[Number(stop.lat), Number(stop.lng)]}
-            icon={createMarkerIcon(idx, Boolean(stop.isDepot))}
-          >
-            <Popup>
-              <div className="min-w-[180px] text-slate-900">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span
-                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                      stop.isDepot
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-sky-100 text-sky-800'
-                    }`}
-                  >
-                    {stop.isDepot ? 'Depot' : `Stop #${idx}`}
-                  </span>
-                  {stop.legDistanceKm > 0 && (
-                    <span className="text-[11px] font-semibold text-slate-600">
-                      +{stop.legDistanceKm} km
+          return (
+            <div key={`driver-poly-${driver.driverIndex}`}>
+              {isFocusedDriver && (
+                <Polyline
+                  positions={driver.geometry}
+                  pathOptions={{
+                    color,
+                    weight: 10,
+                    opacity: 0.24,
+                    lineCap: 'round',
+                    lineJoin: 'round',
+                  }}
+                />
+              )}
+              <Polyline
+                positions={driver.geometry}
+                pathOptions={{
+                  color,
+                  weight: isFocusedDriver ? 4.5 : 3,
+                  opacity: isFocusedDriver ? 0.95 : 0.3,
+                  lineCap: 'round',
+                  lineJoin: 'round',
+                }}
+              />
+            </div>
+          );
+        })}
+
+        {/* Stop Markers */}
+        {activeStops.map((stop, idx) => {
+          const driverIdx = stop.driverIndex ?? 0;
+          const driverColor =
+            driverRoutes.length > 1 && !stop.isDepot
+              ? DRIVER_COLORS[driverIdx % DRIVER_COLORS.length]
+              : undefined;
+          const stopKey = `${stop.lat}-${stop.lng}-${stop.label}`;
+          const isUpcoming = upcomingStopKey === stopKey;
+
+          return (
+            <Marker
+              key={stop.id || `${stopKey}-${idx}`}
+              position={[Number(stop.lat), Number(stop.lng)]}
+              icon={createMarkerIcon(idx, Boolean(stop.isDepot), {
+                driverColor,
+                status: stop.status,
+                isUpcoming,
+              })}
+            >
+              <Popup>
+                <div className="min-w-[190px] text-slate-900">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span
+                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        stop.isDepot
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-sky-100 text-sky-800'
+                      }`}
+                    >
+                      {stop.isDepot
+                        ? 'Depot'
+                        : driverRoutes.length > 1
+                        ? `D${driverIdx + 1} · Stop #${idx}`
+                        : `Stop #${idx}`}
                     </span>
+                    {stop.legDistanceKm > 0 && (
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        +{stop.legDistanceKm} km
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-bold text-sm leading-tight">{stop.label}</div>
+                  {stop.address && (
+                    <div className="text-xs text-slate-600 mt-1 line-clamp-2">{stop.address}</div>
                   )}
+                  {!stop.isDepot && (
+                    <div className="mt-1.5 text-[11px] text-slate-600">
+                      {stop.weightKg ?? 2} kg · {stop.timeWindow || 'Anytime'} ·{' '}
+                      <strong>{stop.status || 'Pending'}</strong>
+                    </div>
+                  )}
+                  <div className="mt-2 pt-2 border-t border-slate-200 flex items-center gap-2">
+                    {!stop.isDepot && stop.id && (
+                      <button
+                        type="button"
+                        onClick={() => onSetDepot(stop.id)}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Make Depot
+                      </button>
+                    )}
+                    {stop.id && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveStop(stop.id)}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline ml-auto cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="font-bold text-sm leading-tight">{stop.label}</div>
-                {stop.address && (
-                  <div className="text-xs text-slate-600 mt-1 line-clamp-2">{stop.address}</div>
-                )}
-                <div className="mt-2 pt-2 border-t border-slate-200 flex items-center gap-2">
-                  {!stop.isDepot && stop.id && (
-                    <button
-                      type="button"
-                      onClick={() => onSetDepot(stop.id)}
-                      className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
-                    >
-                      Make Depot
-                    </button>
-                  )}
-                  {stop.id && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveStop(stop.id)}
-                      className="text-[11px] font-semibold text-rose-600 hover:underline ml-auto cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+              </Popup>
+            </Marker>
+          );
+        })}
+
+        {/* Animated Delivery Truck Marker */}
+        {driverMode && truckPosition && (
+          <Marker
+            position={[truckPosition.lat, truckPosition.lng]}
+            icon={createTruckIcon(truckPosition.bearing)}
+            zIndexOffset={1000}
+          />
+        )}
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
       <div className="absolute top-4 right-4 z-[400] flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onTogglePinMode}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md border transition-all cursor-pointer ${
-            pinMode
-              ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-              : 'bg-slate-900/90 text-slate-100 border-slate-700/80 hover:bg-slate-800'
-          }`}
-        >
-          <MapPinPlus className="w-3.5 h-3.5" />
-          {pinMode ? 'Click Map to Drop Pin (On)' : 'Drop Pin Mode'}
-        </button>
+        {!driverMode && (
+          <button
+            type="button"
+            onClick={onTogglePinMode}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md border transition-all cursor-pointer ${
+              pinMode
+                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                : 'bg-slate-900/90 text-slate-100 border-slate-700/80 hover:bg-slate-800'
+            }`}
+          >
+            <MapPinPlus className="w-3.5 h-3.5" />
+            {pinMode ? 'Click Map to Drop Pin (On)' : 'Drop Pin Mode'}
+          </button>
+        )}
 
         {optimizedRoute && originalPolyline.length > 1 && (
           <button
@@ -308,7 +430,7 @@ export default function MapView({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-4 h-1 rounded bg-emerald-400 inline-block" />
-          Optimized Road
+          Road Route
         </span>
         {showOriginal && (
           <span className="inline-flex items-center gap-1.5">

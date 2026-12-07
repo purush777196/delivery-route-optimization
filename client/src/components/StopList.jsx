@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Clock,
+  Flame,
   Loader2,
   MapPin,
+  Scale,
   Search,
   Sparkles,
   Trash2,
@@ -12,10 +15,27 @@ import {
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
 
+const TIME_WINDOWS = [
+  'Anytime',
+  'Morning (9-12)',
+  'Afternoon (12-4)',
+  'Evening (4-8)',
+];
+
+const DRIVER_BADGE_COLORS = [
+  'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
+  'bg-sky-500/20 text-sky-300 border-sky-500/35',
+  'bg-amber-500/20 text-amber-300 border-amber-500/35',
+  'bg-pink-500/20 text-pink-300 border-pink-500/35',
+  'bg-violet-500/20 text-violet-300 border-violet-500/35',
+];
+
 export default function StopList({
   stops,
   optimizedStopOrder,
+  numDrivers,
   onAddStop,
+  onUpdateStop,
   onRemoveStop,
   onSetDepot,
   onMoveStop,
@@ -169,7 +189,7 @@ export default function StopList({
             className="inline-flex items-center gap-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-sky-300 border border-slate-700/80 transition-colors cursor-pointer"
           >
             <Sparkles className="w-3 h-3" />
-            Demo Stops
+            8-Stop Demo
           </button>
           {stops.length > 0 && (
             <button
@@ -189,103 +209,191 @@ export default function StopList({
           <MapPin className="w-7 h-7 text-slate-600 mx-auto mb-2" />
           <p className="text-xs font-medium text-slate-300">No delivery stops yet</p>
           <p className="text-[11px] text-slate-500 mt-1">
-            Search an address above, click anywhere on the map, or load the demo stops.
+            Search an address above, click anywhere on the map, or load the 8-stop demo.
           </p>
         </div>
       ) : (
         <div className="space-y-2">
-          {stops.map((stop, idx) => (
-            <div
-              key={stop.id}
-              onClick={() => onFocusStop(stop)}
-              className={`group rounded-xl border p-2.5 transition-all cursor-pointer ${
-                stop.isDepot
-                  ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15'
-                  : 'border-slate-800 bg-slate-900/80 hover:border-slate-700 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-start gap-2.5">
-                {/* Sequence Badge */}
-                <div
-                  className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold mt-0.5 ${
-                    stop.isDepot
-                      ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/40'
-                      : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                  }`}
-                  title={stop.isDepot ? 'Starting Depot' : `Stop #${idx}`}
-                >
-                  {stop.isDepot ? 'D' : idx}
-                </div>
+          {stops.map((stop, idx) => {
+            const driverIdx = stop.driverIndex ?? 0;
+            const driverColorClass =
+              DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
 
-                {/* Details */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-slate-100 truncate">
-                      {stop.label}
-                    </span>
-                    {stop.isDepot && (
-                      <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
-                        Depot
+            return (
+              <div
+                key={stop.id}
+                onClick={() => onFocusStop(stop)}
+                className={`group rounded-xl border p-2.5 transition-all cursor-pointer ${
+                  stop.isDepot
+                    ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15'
+                    : 'border-slate-800 bg-slate-900/80 hover:border-slate-700 hover:bg-slate-900'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {/* Sequence Badge */}
+                  <div
+                    className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold mt-0.5 ${
+                      stop.isDepot
+                        ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/40'
+                        : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                    }`}
+                    title={stop.isDepot ? 'Starting Depot' : `Stop #${idx}`}
+                  >
+                    {stop.isDepot ? 'D' : idx}
+                  </div>
+
+                  {/* Details */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-semibold text-slate-100 truncate">
+                        {stop.label}
                       </span>
+                      {stop.isDepot && (
+                        <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                          Depot
+                        </span>
+                      )}
+                      {!stop.isDepot && optimizedStopOrder && numDrivers > 1 && (
+                        <span
+                          className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${driverColorClass}`}
+                        >
+                          D{driverIdx + 1}
+                        </span>
+                      )}
+                      {!stop.isDepot && stop.status && stop.status !== 'Pending' && (
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            stop.status === 'Delivered'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {stop.status}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
+                    </p>
+
+                    {stop.legDistanceKm > 0 && (
+                      <div className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-300 border border-slate-800">
+                        <span className="text-emerald-400 font-medium">+{stop.legDistanceKm} km</span>
+                        <span className="text-slate-600">•</span>
+                        <span>{stop.legDurationMin} min leg</span>
+                      </div>
+                    )}
+
+                    {/* Phase 5 Inline Constraints (Weight, Time Window, Priority) */}
+                    {!stop.isDepot && (
+                      <div
+                        className="mt-2 flex flex-wrap items-center gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <label className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1 text-[11px] text-slate-300">
+                          <Scale className="w-3 h-3 text-slate-400" />
+                          <input
+                            type="number"
+                            min="0.5"
+                            max="500"
+                            step="0.5"
+                            value={stop.weightKg ?? 2}
+                            onChange={(e) =>
+                              onUpdateStop(stop.id, {
+                                weightKg: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            aria-label={`Weight in kg for ${stop.label}`}
+                            className="w-11 bg-transparent text-[11px] font-medium text-slate-100 focus:outline-none"
+                          />
+                          <span className="text-[10px] text-slate-500">kg</span>
+                        </label>
+
+                        <label className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1 text-[11px] text-slate-300">
+                          <Clock className="w-3 h-3 text-sky-400" />
+                          <select
+                            value={stop.timeWindow || 'Anytime'}
+                            onChange={(e) =>
+                              onUpdateStop(stop.id, { timeWindow: e.target.value })
+                            }
+                            aria-label={`Time window for ${stop.label}`}
+                            className="bg-slate-950 text-[11px] text-slate-200 focus:outline-none cursor-pointer"
+                          >
+                            {TIME_WINDOWS.map((tw) => (
+                              <option key={tw} value={tw}>
+                                {tw}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateStop(stop.id, {
+                              priority: stop.priority === 'high' ? 'normal' : 'high',
+                            })
+                          }
+                          title="Toggle high priority"
+                          className={`inline-flex items-center gap-0.5 rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                            stop.priority === 'high'
+                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                              : 'border-slate-800 bg-slate-950/70 text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          <Flame className="w-3 h-3" />
+                          {stop.priority === 'high' ? 'Priority' : 'Std'}
+                        </button>
+                      </div>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                    {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
-                  </p>
-                  {stop.legDistanceKm > 0 && (
-                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-300 border border-slate-800">
-                      <span className="text-emerald-400 font-medium">+{stop.legDistanceKm} km</span>
-                      <span className="text-slate-600">•</span>
-                      <span>{stop.legDurationMin} min leg</span>
-                    </div>
-                  )}
-                </div>
 
-                {/* Row Actions */}
-                <div
-                  className="flex items-center gap-0.5 shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {!stop.isDepot && (
+                  {/* Row Actions */}
+                  <div
+                    className="flex items-center gap-0.5 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {!stop.isDepot && (
+                      <button
+                        type="button"
+                        onClick={() => onSetDepot(stop.id)}
+                        title="Set as Depot (Start/End)"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                      >
+                        <Warehouse className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onSetDepot(stop.id)}
-                      title="Set as Depot (Start/End)"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                      onClick={() => onMoveStop(idx, -1)}
+                      disabled={idx === 0 || (idx === 1 && stops[0]?.isDepot)}
+                      title="Move up"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                     >
-                      <Warehouse className="w-3.5 h-3.5" />
+                      <ArrowUp className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onMoveStop(idx, -1)}
-                    disabled={idx === 0 || (idx === 1 && stops[0]?.isDepot)}
-                    title="Move up"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                  >
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onMoveStop(idx, 1)}
-                    disabled={idx === stops.length - 1 || stop.isDepot}
-                    title="Move down"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                  >
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveStop(stop.id)}
-                    title="Remove stop"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onMoveStop(idx, 1)}
+                      disabled={idx === stops.length - 1 || stop.isDepot}
+                      title="Move down"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveStop(stop.id)}
+                      title="Remove stop"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

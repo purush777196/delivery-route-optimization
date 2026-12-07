@@ -28,10 +28,18 @@ export async function reverseGeocode(lat, lng) {
 }
 
 export async function optimizeRoute(payload) {
-  return request('/routes/optimize', {
+  return request('/optimize', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function updateStopStatus(stopId, status) {
+  const data = await request(`/stops/${stopId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+  return data.stop;
 }
 
 export async function fetchRoutes() {
