@@ -1,0 +1,322 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  MapContainer,
+  Marker,
+  Polyline,
+  Popup,
+  TileLayer,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet';
+import L from 'leaflet';
+import { Crosshair, Eye, EyeOff, Layers, MapPinPlus } from 'lucide-react';
+
+const TILE_LAYERS = {
+  voyager: {
+    name: 'CARTO Voyager',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  },
+  osm: {
+    name: 'OpenStreetMap',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  },
+};
+
+function createMarkerIcon(index, isDepot) {
+  const label = isDepot ? 'D' : String(index);
+  const bg = isDepot
+    ? 'linear-gradient(135deg, #10b981, #059669)'
+    : 'linear-gradient(135deg, #0ea5e9, #2563eb)';
+  const ring = isDepot ? 'rgba(16, 185, 129, 0.35)' : 'rgba(14, 165, 233, 0.35)';
+
+  return L.divIcon({
+    className: 'custom-div-icon',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -18],
+    html: `
+      <div style="
+        width: 34px;
+        height: 34px;
+        border-radius: 9999px;
+        background: ${bg};
+        border: 2.5px solid #ffffff;
+        box-shadow: 0 0 0 4px ${ring}, 0 6px 14px rgba(2, 6, 23, 0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 13px;
+        line-height: 1;
+      ">${label}</div>
+    `,
+  });
+}
+
+function MapClickHandler({ enabled, onMapClick }) {
+  useMapEvents({
+    click(e) {
+      if (enabled) {
+        onMapClick(e.latlng.lat, e.latlng.lng);
+      }
+    },
+  });
+  return null;
+}
+
+function MapController({ stops, geometry, focusedStop, fitNonce }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (focusedStop) {
+      map.flyTo([focusedStop.lat, focusedStop.lng], Math.max(map.getZoom(), 14), {
+        duration: 0.6,
+      });
+    }
+  }, [focusedStop, map]);
+
+  useEffect(() => {
+    const points =
+      geometry && geometry.length > 1
+        ? geometry
+        : stops.map((s) => [Number(s.lat), Number(s.lng)]);
+
+    if (points.length === 0) return;
+
+    if (points.length === 1) {
+      map.flyTo(points[0], 13, { duration: 0.5 });
+      return;
+    }
+
+    const bounds = L.latLngBounds(points);
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [56, 56], maxZoom: 15, animate: true });
+    }
+  }, [fitNonce, geometry, map, stops.length]);
+
+  return null;
+}
+
+export default function MapView({
+  stops,
+  originalStops,
+  optimizedRoute,
+  focusedStop,
+  pinMode,
+  onTogglePinMode,
+  onMapClick,
+  onSetDepot,
+  onRemoveStop,
+}) {
+  const [tileKey, setTileKey] = useState('voyager');
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [fitNonce, setFitNonce] = useState(0);
+
+  const activeStops = optimizedRoute?.stops || stops;
+  const routeGeometry = optimizedRoute?.geometry || [];
+
+  const originalPolyline = useMemo(() => {
+    if (!originalStops || originalStops.length < 2) return [];
+    const pts = originalStops.map((s) => [Number(s.lat), Number(s.lng)]);
+    if (optimizedRoute?.roundTrip && pts.length > 1) {
+      pts.push(pts[0]);
+    }
+    return pts;
+  }, [originalStops, optimizedRoute?.roundTrip]);
+
+  const tile = TILE_LAYERS[tileKey];
+
+  return (
+    <div className={`relative w-full h-full ${pinMode ? 'cursor-crosshair' : ''}`}>
+      <MapContainer
+        center={[37.7749, -122.4194]}
+        zoom={12}
+        className="w-full h-full z-0"
+        zoomControl={true}
+      >
+        <TileLayer attribution={tile.attribution} url={tile.url} />
+
+        <MapClickHandler enabled={pinMode} onMapClick={onMapClick} />
+        <MapController
+          stops={activeStops}
+          geometry={routeGeometry}
+          focusedStop={focusedStop}
+          fitNonce={fitNonce}
+        />
+
+        {/* Original unoptimized comparison path */}
+        {showOriginal && originalPolyline.length > 1 && (
+          <Polyline
+            positions={originalPolyline}
+            pathOptions={{
+              color: '#f43f5e',
+              weight: 3,
+              opacity: 0.75,
+              dashArray: '7, 8',
+            }}
+          />
+        )}
+
+        {/* Optimized road-following polyline */}
+        {routeGeometry.length > 1 && (
+          <>
+            <Polyline
+              positions={routeGeometry}
+              pathOptions={{
+                color: '#10b981',
+                weight: 9,
+                opacity: 0.25,
+                lineCap: 'round',
+                lineJoin: 'round',
+              }}
+            />
+            <Polyline
+              positions={routeGeometry}
+              pathOptions={{
+                color: '#10b981',
+                weight: 4.5,
+                opacity: 0.95,
+                lineCap: 'round',
+                lineJoin: 'round',
+              }}
+            />
+          </>
+        )}
+
+        {/* Markers */}
+        {activeStops.map((stop, idx) => (
+          <Marker
+            key={stop.id || `${stop.lat}-${stop.lng}-${idx}`}
+            position={[Number(stop.lat), Number(stop.lng)]}
+            icon={createMarkerIcon(idx, Boolean(stop.isDepot))}
+          >
+            <Popup>
+              <div className="min-w-[180px] text-slate-900">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span
+                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      stop.isDepot
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-sky-100 text-sky-800'
+                    }`}
+                  >
+                    {stop.isDepot ? 'Depot' : `Stop #${idx}`}
+                  </span>
+                  {stop.legDistanceKm > 0 && (
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      +{stop.legDistanceKm} km
+                    </span>
+                  )}
+                </div>
+                <div className="font-bold text-sm leading-tight">{stop.label}</div>
+                {stop.address && (
+                  <div className="text-xs text-slate-600 mt-1 line-clamp-2">{stop.address}</div>
+                )}
+                <div className="mt-2 pt-2 border-t border-slate-200 flex items-center gap-2">
+                  {!stop.isDepot && stop.id && (
+                    <button
+                      type="button"
+                      onClick={() => onSetDepot(stop.id)}
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      Make Depot
+                    </button>
+                  )}
+                  {stop.id && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveStop(stop.id)}
+                      className="text-[11px] font-semibold text-rose-600 hover:underline ml-auto cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+      </MapContainer>
+
+      {/* Top-Right Floating Map Toolbar */}
+      <div className="absolute top-4 right-4 z-[400] flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onTogglePinMode}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md border transition-all cursor-pointer ${
+            pinMode
+              ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+              : 'bg-slate-900/90 text-slate-100 border-slate-700/80 hover:bg-slate-800'
+          }`}
+        >
+          <MapPinPlus className="w-3.5 h-3.5" />
+          {pinMode ? 'Click Map to Drop Pin (On)' : 'Drop Pin Mode'}
+        </button>
+
+        {optimizedRoute && originalPolyline.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setShowOriginal((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md border transition-all cursor-pointer ${
+              showOriginal
+                ? 'bg-rose-500/90 text-white border-rose-400'
+                : 'bg-slate-900/90 text-slate-200 border-slate-700/80 hover:bg-slate-800'
+            }`}
+          >
+            {showOriginal ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            Compare Original
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setTileKey((prev) => (prev === 'voyager' ? 'osm' : 'voyager'))}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-all cursor-pointer"
+          title="Switch map tile style"
+        >
+          <Layers className="w-3.5 h-3.5 text-sky-400" />
+          {tile.name}
+        </button>
+
+        {activeStops.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setFitNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-all cursor-pointer"
+            title="Fit all stops in view"
+          >
+            <Crosshair className="w-3.5 h-3.5 text-emerald-400" />
+            Fit
+          </button>
+        )}
+      </div>
+
+      {/* Bottom-Left Map Legend */}
+      <div className="absolute bottom-5 left-4 z-[400] hidden sm:flex items-center gap-3 rounded-xl bg-slate-900/90 border border-slate-700/80 px-3.5 py-2 text-[11px] text-slate-200 shadow-lg backdrop-blur-md">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-emerald-500 border border-white inline-block" />
+          Depot (D)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-sky-500 border border-white inline-block" />
+          Delivery Stop
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-4 h-1 rounded bg-emerald-400 inline-block" />
+          Optimized Road
+        </span>
+        {showOriginal && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-4 border-t-2 border-dashed border-rose-400 inline-block" />
+            Original Order
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

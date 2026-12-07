@@ -1,0 +1,293 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Loader2,
+  MapPin,
+  Search,
+  Sparkles,
+  Trash2,
+  Warehouse,
+  X,
+} from 'lucide-react';
+import { geocodeAddress } from '../services/api';
+
+export default function StopList({
+  stops,
+  optimizedStopOrder,
+  onAddStop,
+  onRemoveStop,
+  onSetDepot,
+  onMoveStop,
+  onFocusStop,
+  onLoadDemo,
+  onClearStops,
+}) {
+  const [query, setQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [openDropdown, setOpenDropdown] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpenDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setSuggestions([]);
+      setSearchError('');
+      setSearching(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      setSearchError('');
+      try {
+        const results = await geocodeAddress(trimmed);
+        if (!cancelled) {
+          setSuggestions(results);
+          setOpenDropdown(true);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSearchError(err.message || 'Address lookup failed');
+          setSuggestions([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearching(false);
+        }
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const handleSelectSuggestion = (item) => {
+    onAddStop({
+      label: item.label,
+      address: item.address,
+      lat: item.lat,
+      lng: item.lng,
+    });
+    setQuery('');
+    setSuggestions([]);
+    setOpenDropdown(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Address Search Box */}
+      <div ref={containerRef} className="relative">
+        <div className="relative flex items-center">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onFocus={() => {
+              if (suggestions.length > 0) setOpenDropdown(true);
+            }}
+            placeholder="Search address or place (OpenStreetMap)..."
+            className="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 pl-9 pr-9 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/40"
+          />
+          {searching ? (
+            <Loader2 className="w-4 h-4 text-emerald-400 animate-spin absolute right-3" />
+          ) : query ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setSuggestions([]);
+                setOpenDropdown(false);
+              }}
+              className="absolute right-2.5 text-slate-400 hover:text-slate-200 p-0.5 cursor-pointer"
+              aria-label="Clear search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : null}
+        </div>
+
+        {searchError && (
+          <p className="mt-1.5 text-xs text-rose-400">{searchError}</p>
+        )}
+
+        {openDropdown && suggestions.length > 0 && (
+          <ul className="absolute z-30 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl divide-y divide-slate-800">
+            {suggestions.map((item) => (
+              <li key={item.placeId || `${item.lat}-${item.lng}`}>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSuggestion(item)}
+                  className="w-full text-left px-3 py-2.5 hover:bg-slate-800/90 transition-colors flex items-start gap-2.5 cursor-pointer"
+                >
+                  <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-100 truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-[11px] text-slate-400 line-clamp-2">
+                      {item.address}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Quick Actions Bar */}
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-slate-400 font-medium">
+          Stops ({stops.length})
+          {optimizedStopOrder && (
+            <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/30">
+              Optimized
+            </span>
+          )}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onLoadDemo}
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-sky-300 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            Demo Stops
+          </button>
+          {stops.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearStops}
+              className="rounded-lg px-2 py-1 text-[11px] font-medium text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Stop Cards */}
+      {stops.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center">
+          <MapPin className="w-7 h-7 text-slate-600 mx-auto mb-2" />
+          <p className="text-xs font-medium text-slate-300">No delivery stops yet</p>
+          <p className="text-[11px] text-slate-500 mt-1">
+            Search an address above, click anywhere on the map, or load the demo stops.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {stops.map((stop, idx) => (
+            <div
+              key={stop.id}
+              onClick={() => onFocusStop(stop)}
+              className={`group rounded-xl border p-2.5 transition-all cursor-pointer ${
+                stop.isDepot
+                  ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15'
+                  : 'border-slate-800 bg-slate-900/80 hover:border-slate-700 hover:bg-slate-900'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {/* Sequence Badge */}
+                <div
+                  className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold mt-0.5 ${
+                    stop.isDepot
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/40'
+                      : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                  }`}
+                  title={stop.isDepot ? 'Starting Depot' : `Stop #${idx}`}
+                >
+                  {stop.isDepot ? 'D' : idx}
+                </div>
+
+                {/* Details */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-slate-100 truncate">
+                      {stop.label}
+                    </span>
+                    {stop.isDepot && (
+                      <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                        Depot
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                    {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
+                  </p>
+                  {stop.legDistanceKm > 0 && (
+                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-300 border border-slate-800">
+                      <span className="text-emerald-400 font-medium">+{stop.legDistanceKm} km</span>
+                      <span className="text-slate-600">•</span>
+                      <span>{stop.legDurationMin} min leg</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Row Actions */}
+                <div
+                  className="flex items-center gap-0.5 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {!stop.isDepot && (
+                    <button
+                      type="button"
+                      onClick={() => onSetDepot(stop.id)}
+                      title="Set as Depot (Start/End)"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                    >
+                      <Warehouse className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onMoveStop(idx, -1)}
+                    disabled={idx === 0 || (idx === 1 && stops[0]?.isDepot)}
+                    title="Move up"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onMoveStop(idx, 1)}
+                    disabled={idx === stops.length - 1 || stop.isDepot}
+                    title="Move down"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveStop(stop.id)}
+                    title="Remove stop"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

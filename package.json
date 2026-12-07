@@ -1,0 +1,12 @@
+{
+  "name": "delivery-route-optimizer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Full-stack Delivery Route Optimization monorepo using OSRM, Nominatim, Leaflet, Express, and SQLite",
+  "scripts": {
+    "test:server": "npm --prefix server test",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build"
+  }
+}
