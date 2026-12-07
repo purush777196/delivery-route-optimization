@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   BookmarkPlus,
   Check,
   ChevronDown,
   ChevronUp,
   Clock,
   Download,
+  Fuel,
+  Leaf,
   Navigation,
   Route,
+  Settings2,
   Sparkles,
   TrendingDown,
 } from 'lucide-react';
@@ -28,6 +32,9 @@ export default function RouteStats({
 }) {
   const [routeName, setRouteName] = useState('');
   const [showLegs, setShowLegs] = useState(false);
+  const [showEcoSettings, setShowEcoSettings] = useState(false);
+  const [mileageKmPerL, setMileageKmPerL] = useState(15);
+  const [fuelPriceInr, setFuelPriceInr] = useState(105);
 
   if (!optimizedRoute) {
     return (
@@ -37,12 +44,18 @@ export default function RouteStats({
           Ready to Optimize
         </div>
         <p className="text-xs leading-relaxed text-slate-400">
-          Add at least 2 stops (1 Depot + 1 Delivery) via search, map click, or the demo preset,
-          then click <span className="text-emerald-400 font-medium">Optimize Route</span>.
+          Set drivers, max vehicle capacity, weights, and time windows below, then click{' '}
+          <span className="text-emerald-400 font-medium">Optimize Route</span>.
         </p>
       </div>
     );
   }
+
+  const savingsKm = Number(optimizedRoute.savingsKm) || 0;
+  const effectiveMileage = mileageKmPerL > 0 ? mileageKmPerL : 15;
+  const fuelSavedL = savingsKm / effectiveMileage;
+  const moneySavedInr = fuelSavedL * (fuelPriceInr >= 0 ? fuelPriceInr : 105);
+  const co2SavedKg = savingsKm * 0.21;
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -50,17 +63,22 @@ export default function RouteStats({
   };
 
   const handleExportCsv = () => {
-    const header = 'Order,Role,Label,Address,Latitude,Longitude,Leg Distance (km),Leg ETA (min)\n';
+    const header =
+      'Order,Driver,Role,Label,Address,Latitude,Longitude,Weight (kg),Time Window,Status,Leg Distance (km),Leg ETA (min)\n';
     const rows = optimizedRoute.stops
       .map((s, idx) => {
         const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
         return [
           idx + 1,
+          s.isDepot ? 'All' : `Driver ${(s.driverIndex ?? 0) + 1}`,
           s.isDepot ? 'Depot' : 'Stop',
           escapeCsv(s.label),
           escapeCsv(s.address),
           s.lat,
           s.lng,
+          s.weightKg ?? 0,
+          escapeCsv(s.timeWindow || 'Anytime'),
+          escapeCsv(s.status || 'Pending'),
           s.legDistanceKm ?? 0,
           s.legDurationMin ?? 0,
         ].join(',');
@@ -76,8 +94,28 @@ export default function RouteStats({
     URL.revokeObjectURL(url);
   };
 
+  const drivers = optimizedRoute.drivers || [];
+  const overloadedDrivers = drivers.filter((d) => d.capacityWarning);
+
   return (
     <div className="space-y-3">
+      {/* Capacity Warning Banner */}
+      {(optimizedRoute.capacityWarning || overloadedDrivers.length > 0) && (
+        <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-3 py-2.5 text-xs text-rose-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-bold text-rose-300">Vehicle Capacity Exceeded</div>
+            <p className="text-[11px] text-rose-200/90 mt-0.5">
+              {overloadedDrivers.length > 0
+                ? overloadedDrivers
+                    .map((d) => `${d.name} (${d.totalWeightKg} / ${d.maxCapacityKg} kg)`)
+                    .join(', ')
+                : `Load ${optimizedRoute.totalWeightKg} kg exceeds ${optimizedRoute.maxCapacityKg} kg limit.`}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3">
@@ -86,7 +124,8 @@ export default function RouteStats({
             Distance
           </div>
           <div className="mt-1 text-lg font-bold text-slate-100">
-            {optimizedRoute.totalDistanceKm} <span className="text-xs font-normal text-slate-400">km</span>
+            {optimizedRoute.totalDistanceKm}{' '}
+            <span className="text-xs font-normal text-slate-400">km</span>
           </div>
           {optimizedRoute.unoptimizedDistanceKm > optimizedRoute.totalDistanceKm && (
             <div className="text-[11px] text-slate-500 line-through">
@@ -104,7 +143,11 @@ export default function RouteStats({
             {formatDuration(optimizedRoute.totalDurationMin)}
           </div>
           <div className="text-[11px] text-slate-400">
-            {optimizedRoute.roundTrip ? 'Round trip' : 'One-way'}
+            {optimizedRoute.numDrivers > 1
+              ? `${optimizedRoute.numDrivers} drivers`
+              : optimizedRoute.roundTrip
+              ? 'Round trip'
+              : 'One-way'}
           </div>
         </div>
 
@@ -116,11 +159,112 @@ export default function RouteStats({
           <div className="mt-1 text-lg font-bold text-emerald-300">
             {optimizedRoute.savingsPercent}%
           </div>
-          <div className="text-[11px] text-emerald-400/90">
-            -{optimizedRoute.savingsKm} km
+          <div className="text-[11px] text-emerald-400/90">-{savingsKm} km</div>
+        </div>
+      </div>
+
+      {/* Cost & Eco Impact Card */}
+      <div className="relative rounded-xl border border-teal-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/40 p-3">
+        <div className="flex items-center justify-between mb-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-300">
+            <Leaf className="w-3.5 h-3.5 text-emerald-400" />
+            Cost &amp; Eco Impact
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowEcoSettings((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+            title="Edit mileage and fuel price"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            Rates
+          </button>
+        </div>
+
+        {showEcoSettings && (
+          <div className="mb-2.5 grid grid-cols-2 gap-2 rounded-lg border border-slate-700/80 bg-slate-950/90 p-2 text-[11px]">
+            <label className="flex flex-col gap-1 text-slate-400">
+              <span>Mileage (km/L)</span>
+              <input
+                type="number"
+                min="1"
+                step="0.5"
+                value={mileageKmPerL}
+                onChange={(e) => setMileageKmPerL(Number(e.target.value) || 1)}
+                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100 focus:border-emerald-500 focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-slate-400">
+              <span>Fuel Price (₹/L)</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={fuelPriceInr}
+                onChange={(e) => setFuelPriceInr(Number(e.target.value) || 0)}
+                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100 focus:border-emerald-500 focus:outline-none"
+              />
+            </label>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-2 py-2">
+            <div className="flex items-center justify-center gap-1 text-[10px] text-slate-400">
+              <Fuel className="w-3 h-3 text-amber-400" />
+              Fuel Saved
+            </div>
+            <div className="mt-0.5 text-sm font-bold text-slate-100">
+              {fuelSavedL.toFixed(2)} L
+            </div>
+          </div>
+          <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-2 py-2">
+            <div className="text-[10px] text-slate-400">Money Saved</div>
+            <div className="mt-0.5 text-sm font-bold text-emerald-300">
+              ₹{moneySavedInr.toFixed(0)}
+            </div>
+          </div>
+          <div className="rounded-lg bg-slate-950/70 border border-slate-800/80 px-2 py-2">
+            <div className="text-[10px] text-slate-400">CO₂ Reduced</div>
+            <div className="mt-0.5 text-sm font-bold text-teal-300">
+              {co2SavedKg.toFixed(2)} kg
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Multi-Driver Load Breakdown */}
+      {drivers.length > 1 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Fleet Dispatch Breakdown
+          </div>
+          {drivers.map((d) => (
+            <div
+              key={d.driverIndex}
+              className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs border ${
+                d.capacityWarning
+                  ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                  : 'border-slate-800 bg-slate-950/60 text-slate-300'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <span
+                  className="w-2.5 h-2.5 rounded-full inline-block"
+                  style={{ backgroundColor: d.color }}
+                />
+                {d.name} ({Math.max(0, (d.stops?.length || 1) - 1)} stops)
+              </span>
+              <span className="text-[11px]">
+                {d.totalDistanceKm} km ·{' '}
+                <span className={d.capacityWarning ? 'text-rose-300 font-bold' : 'text-slate-400'}>
+                  {d.totalWeightKg}/{d.maxCapacityKg} kg
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Routing source & Save form */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">

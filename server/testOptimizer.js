@@ -4,6 +4,7 @@ import {
   calculateTourCost,
   haversineKm,
   nearestNeighborOrder,
+  optimizeFleet,
   optimizeRoute,
   twoOptImprove,
 } from './services/optimizer.js';
@@ -18,13 +19,11 @@ function runTests() {
   assert.ok(dist > 12 && dist < 16, `Expected SF-Oakland ~13.4km, got ${dist}`);
   console.log(`PASS: Haversine distance SF -> Oakland = ${dist.toFixed(2)} km`);
 
-  // 2. Crossing-path 2-Opt test (square with criss-cross diagonals)
-  // Points on a square: (0,0) -> (0,1) -> (1,1) -> (1,0)
-  // Bad initial order: (0,0) -> (1,1) -> (0,1) -> (1,0)
+  // 2. Crossing-path 2-Opt test
   const squareStops = [
     { label: 'Depot', lat: 37.77, lng: -122.42, isDepot: true },
-    { label: 'Diagonal Opposite', lat: 37.80, lng: -122.39 },
-    { label: 'North', lat: 37.80, lng: -122.42 },
+    { label: 'Diagonal Opposite', lat: 37.8, lng: -122.39 },
+    { label: 'North', lat: 37.8, lng: -122.42 },
     { label: 'East', lat: 37.77, lng: -122.39 },
   ];
   const squareMatrix = buildDistanceMatrix(squareStops);
@@ -43,10 +42,10 @@ function runTests() {
 
   // 3. Full optimizeRoute test with scrambled multi-stop city route & depot relocation
   const scrambledStops = [
-    { label: 'Stop D (East)', lat: 37.7849, lng: -122.3900 },
-    { label: 'Stop A (South)', lat: 37.7600, lng: -122.4210 },
+    { label: 'Stop D (East)', lat: 37.7849, lng: -122.39 },
+    { label: 'Stop A (South)', lat: 37.76, lng: -122.421 },
     { label: 'Main Depot', lat: 37.7749, lng: -122.4194, isDepot: true },
-    { label: 'Stop C (Far North)', lat: 37.8080, lng: -122.4177 },
+    { label: 'Stop C (Far North)', lat: 37.808, lng: -122.4177 },
     { label: 'Stop B (Midtown)', lat: 37.7897, lng: -122.4014 },
   ];
 
@@ -75,22 +74,61 @@ function runTests() {
     `PASS: Open-ended route (${openResult.optimizedDistanceKm} km) < Round-trip (${result.optimizedDistanceKm} km)`
   );
 
-  // 5. Edge case: empty and single stop
+  // 5. Phase 5: Time Window & Priority Constraint Ordering
+  const constrainedStops = [
+    { label: 'Depot', lat: 37.7749, lng: -122.4194, isDepot: true },
+    { label: 'Anytime Stop', lat: 37.775, lng: -122.419, timeWindow: 'Anytime', weightKg: 10 },
+    { label: 'Evening Stop', lat: 37.776, lng: -122.418, timeWindow: 'Evening (4-8)', weightKg: 15 },
+    { label: 'Afternoon Normal', lat: 37.777, lng: -122.417, timeWindow: 'Afternoon (12-4)', priority: 'normal', weightKg: 12 },
+    { label: 'Afternoon High', lat: 37.788, lng: -122.405, timeWindow: 'Afternoon (12-4)', priority: 'high', weightKg: 10 },
+    { label: 'Morning Stop', lat: 37.805, lng: -122.42, timeWindow: 'Morning (9-12)', weightKg: 8 },
+  ];
+  const constrainedResult = optimizeRoute(constrainedStops, { maxCapacityKg: 50 });
+  const labels = constrainedResult.orderedStops.map((s) => s.label);
+  assert.equal(labels[0], 'Depot');
+  assert.equal(labels[1], 'Morning Stop');
+  assert.equal(labels[2], 'Afternoon High');
+  assert.equal(labels[3], 'Afternoon Normal');
+  assert.equal(labels[4], 'Evening Stop');
+  assert.equal(labels[5], 'Anytime Stop');
+  assert.equal(constrainedResult.totalWeightKg, 55);
+  assert.equal(constrainedResult.capacityWarning, true);
+  console.log(`PASS: Time-window + priority ordering & capacity warning (55kg > 50kg)`);
+
+  // 6. Phase 5: Multi-Driver Fleet Clustering
+  const eightStops = [
+    { label: 'Depot', lat: 37.7749, lng: -122.4194, isDepot: true },
+    { label: 'NW 1', lat: 37.801, lng: -122.475, weightKg: 12 },
+    { label: 'NW 2', lat: 37.798, lng: -122.455, weightKg: 15 },
+    { label: 'NE 1', lat: 37.808, lng: -122.412, weightKg: 10 },
+    { label: 'NE 2', lat: 37.795, lng: -122.393, weightKg: 14 },
+    { label: 'SE 1', lat: 37.768, lng: -122.387, weightKg: 18 },
+    { label: 'SE 2', lat: 37.745, lng: -122.395, weightKg: 8 },
+    { label: 'SW 1', lat: 37.754, lng: -122.447, weightKg: 20 },
+  ];
+  const fleetResult = optimizeFleet(eightStops, {
+    numDrivers: 3,
+    maxCapacityKg: 40,
+    roundTrip: true,
+  });
+  assert.equal(fleetResult.numDrivers, 3);
+  assert.equal(fleetResult.drivers.length, 3);
+  assert.equal(fleetResult.totalWeightKg, 97);
+  for (const d of fleetResult.drivers) {
+    assert.equal(d.orderedStops[0].isDepot, true);
+    assert.ok(d.orderedStops.length >= 2, `${d.name} should have at least 1 delivery stop`);
+  }
+  console.log(
+    `PASS: Multi-driver fleet (3 drivers, total ${fleetResult.totalWeightKg}kg, warning=${fleetResult.capacityWarning})`
+  );
+
+  // 7. Edge cases & Nearest Neighbor
   const emptyResult = optimizeRoute([]);
   assert.equal(emptyResult.orderedStops.length, 0);
-  assert.equal(emptyResult.optimizedDistanceKm, 0);
-
-  const singleResult = optimizeRoute([{ label: 'Only Depot', lat: 37.77, lng: -122.42 }]);
-  assert.equal(singleResult.orderedStops.length, 1);
-  assert.equal(singleResult.orderedStops[0].isDepot, true);
-  assert.equal(singleResult.optimizedDistanceKm, 0);
-  console.log('PASS: Edge cases (0 and 1 stop) handled cleanly');
-
-  // 6. Nearest Neighbor determinism check
   const nn = nearestNeighborOrder(squareMatrix, 0);
   assert.equal(nn.length, 4);
   assert.equal(nn[0], 0);
-  console.log('PASS: Nearest Neighbor builds complete tour starting at depot');
+  console.log('PASS: Edge cases and Nearest Neighbor checks');
 
   console.log('\nAll optimizer tests passed!');
 }

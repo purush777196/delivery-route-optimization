@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   History,
   Loader2,
+  Navigation,
   RotateCcw,
   Route,
+  Scale,
   Truck,
+  Users,
   Zap,
 } from 'lucide-react';
 import MapView from './components/MapView';
 import StopList from './components/StopList';
 import RouteStats from './components/RouteStats';
 import HistoryDrawer from './components/HistoryDrawer';
+import DriverPanel from './components/DriverPanel';
 import {
   deleteRoute,
   fetchRouteById,
@@ -19,6 +24,7 @@ import {
   optimizeRoute,
   reverseGeocode,
   saveRoute,
+  updateStopStatus as apiUpdateStopStatus,
 } from './services/api';
 
 const DEMO_STOPS = [
@@ -29,6 +35,10 @@ const DEMO_STOPS = [
     lat: 37.7955,
     lng: -122.3937,
     isDepot: true,
+    weightKg: 0,
+    timeWindow: 'Anytime',
+    status: 'Pending',
+    priority: 'normal',
   },
   {
     id: 'demo-2',
@@ -37,6 +47,10 @@ const DEMO_STOPS = [
     lat: 37.8016,
     lng: -122.4754,
     isDepot: false,
+    weightKg: 8.5,
+    timeWindow: 'Morning (9-12)',
+    status: 'Pending',
+    priority: 'high',
   },
   {
     id: 'demo-3',
@@ -45,6 +59,10 @@ const DEMO_STOPS = [
     lat: 37.7596,
     lng: -122.4269,
     isDepot: false,
+    weightKg: 6.0,
+    timeWindow: 'Afternoon (12-4)',
+    status: 'Pending',
+    priority: 'normal',
   },
   {
     id: 'demo-4',
@@ -53,6 +71,10 @@ const DEMO_STOPS = [
     lat: 37.808,
     lng: -122.4177,
     isDepot: false,
+    weightKg: 11.0,
+    timeWindow: 'Morning (9-12)',
+    status: 'Pending',
+    priority: 'normal',
   },
   {
     id: 'demo-5',
@@ -61,6 +83,10 @@ const DEMO_STOPS = [
     lat: 37.768,
     lng: -122.3877,
     isDepot: false,
+    weightKg: 9.5,
+    timeWindow: 'Afternoon (12-4)',
+    status: 'Pending',
+    priority: 'high',
   },
   {
     id: 'demo-6',
@@ -69,11 +95,112 @@ const DEMO_STOPS = [
     lat: 37.7544,
     lng: -122.4477,
     isDepot: false,
+    weightKg: 7.0,
+    timeWindow: 'Evening (4-8)',
+    status: 'Pending',
+    priority: 'normal',
+  },
+  {
+    id: 'demo-7',
+    label: 'Sunset District Market',
+    address: '19th Ave & Irving St, San Francisco, CA',
+    lat: 37.7636,
+    lng: -122.4776,
+    isDepot: false,
+    weightKg: 5.5,
+    timeWindow: 'Anytime',
+    status: 'Pending',
+    priority: 'normal',
+  },
+  {
+    id: 'demo-8',
+    label: 'Bayview Logistics Annex',
+    address: '3rd St & Evans Ave, San Francisco, CA',
+    lat: 37.7435,
+    lng: -122.3881,
+    isDepot: false,
+    weightKg: 12.0,
+    timeWindow: 'Evening (4-8)',
+    status: 'Pending',
+    priority: 'normal',
   },
 ];
 
 function makeId() {
   return `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function buildPolylineMetrics(geometry) {
+  if (!Array.isArray(geometry) || geometry.length < 2) {
+    return { points: [], cumDist: [0], totalDist: 0 };
+  }
+
+  const cumDist = [0];
+  let total = 0;
+
+  for (let i = 1; i < geometry.length; i += 1) {
+    const [lat1, lng1] = geometry[i - 1];
+    const [lat2, lng2] = geometry[i];
+    const dLat = lat2 - lat1;
+    const dLng = lng2 - lng1;
+    total += Math.hypot(dLat, dLng);
+    cumDist.push(total);
+  }
+
+  return { points: geometry, cumDist, totalDist: total };
+}
+
+function samplePolylineAtProgress(metrics, progress) {
+  const { points, cumDist, totalDist } = metrics;
+  if (points.length === 0) return null;
+  if (points.length === 1 || totalDist === 0) {
+    return { lat: points[0][0], lng: points[0][1], bearing: 0 };
+  }
+
+  const clamped = Math.max(0, Math.min(1, progress));
+  const target = clamped * totalDist;
+
+  let segIdx = 0;
+  for (let i = 1; i < cumDist.length; i += 1) {
+    if (cumDist[i] >= target) {
+      segIdx = i - 1;
+      break;
+    }
+    segIdx = i - 1;
+  }
+
+  const segStart = cumDist[segIdx];
+  const segEnd = cumDist[segIdx + 1] ?? segStart;
+  const segLen = segEnd - segStart;
+  const t = segLen > 0 ? (target - segStart) / segLen : 0;
+
+  const [lat1, lng1] = points[segIdx];
+  const [lat2, lng2] = points[segIdx + 1] || points[segIdx];
+
+  const lat = lat1 + (lat2 - lat1) * t;
+  const lng = lng1 + (lng2 - lng1) * t;
+
+  // Bearing in degrees from North (0 = up, 90 = east)
+  const rad = Math.atan2(lng2 - lng1, lat2 - lat1);
+  const bearing = ((rad * 180) / Math.PI + 360) % 360;
+
+  return { lat, lng, bearing };
+}
+
+function findClosestProgress(metrics, lat, lng) {
+  const { points, cumDist, totalDist } = metrics;
+  if (points.length < 2 || totalDist === 0) return 0;
+
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < points.length; i += 1) {
+    const d = Math.hypot(points[i][0] - lat, points[i][1] - lng);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return cumDist[bestIdx] / totalDist;
 }
 
 export default function App() {
@@ -84,6 +211,8 @@ export default function App() {
 
   const [roundTrip, setRoundTrip] = useState(true);
   const [optimizeBy, setOptimizeBy] = useState('duration');
+  const [numDrivers, setNumDrivers] = useState(1);
+  const [maxCapacityKg, setMaxCapacityKg] = useState(50);
   const [pinMode, setPinMode] = useState(false);
 
   const [optimizing, setOptimizing] = useState(false);
@@ -94,6 +223,15 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+
+  // Phase 5 Driver Mode & Live Truck Simulation State
+  const [driverMode, setDriverMode] = useState(false);
+  const [selectedDriverIndex, setSelectedDriverIndex] = useState(0);
+  const [simPlaying, setSimPlaying] = useState(false);
+  const [simProgress, setSimProgress] = useState(0);
+  const [simSpeed, setSimSpeed] = useState(1);
+  const animFrameRef = useRef(null);
+  const lastTickRef = useRef(null);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -111,11 +249,112 @@ export default function App() {
     loadHistory();
   }, [loadHistory]);
 
-  const invalidateOptimization = () => {
+  const stopSimulation = useCallback(() => {
+    setSimPlaying(false);
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    lastTickRef.current = null;
+  }, []);
+
+  const invalidateOptimization = useCallback(() => {
+    stopSimulation();
+    setSimProgress(0);
+    setDriverMode(false);
     setOptimizedRoute(null);
     setJustSaved(false);
     setError('');
-  };
+  }, [stopSimulation]);
+
+  // Active driver polyline & stop milestones for Driver Mode simulation
+  const activeDriver = useMemo(() => {
+    if (!optimizedRoute) return null;
+    if (optimizedRoute.drivers?.length) {
+      return (
+        optimizedRoute.drivers.find((d) => d.driverIndex === selectedDriverIndex) ||
+        optimizedRoute.drivers[0]
+      );
+    }
+    return {
+      driverIndex: 0,
+      name: 'Driver 1',
+      geometry: optimizedRoute.geometry || [],
+      stops: optimizedRoute.stops || [],
+    };
+  }, [optimizedRoute, selectedDriverIndex]);
+
+  const polylineMetrics = useMemo(
+    () => buildPolylineMetrics(activeDriver?.geometry || []),
+    [activeDriver?.geometry]
+  );
+
+  const driverStopMilestones = useMemo(() => {
+    if (!activeDriver?.stops?.length || polylineMetrics.points.length < 2) return [];
+    const deliveryStops = activeDriver.stops.filter((s) => !s.isDepot);
+    return deliveryStops.map((s) => ({
+      key: `${s.lat}-${s.lng}-${s.label}`,
+      progress: findClosestProgress(polylineMetrics, s.lat, s.lng),
+      status: s.status || 'Pending',
+    }));
+  }, [activeDriver?.stops, polylineMetrics]);
+
+  const truckPosition = useMemo(() => {
+    if (!driverMode || polylineMetrics.points.length === 0) return null;
+    return samplePolylineAtProgress(polylineMetrics, simProgress);
+  }, [driverMode, polylineMetrics, simProgress]);
+
+  const upcomingStopKey = useMemo(() => {
+    if (!driverMode || driverStopMilestones.length === 0) return null;
+    if (!simPlaying && simProgress === 0) {
+      const firstPending = driverStopMilestones.find((m) => m.status === 'Pending');
+      return firstPending ? firstPending.key : null;
+    }
+    const ahead = driverStopMilestones.find(
+      (m) => m.progress >= simProgress - 0.01 && m.status !== 'Delivered'
+    );
+    return ahead ? ahead.key : null;
+  }, [driverMode, driverStopMilestones, simPlaying, simProgress]);
+
+  useEffect(() => {
+    if (!simPlaying || !driverMode) {
+      if (animFrameRef.current) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+      lastTickRef.current = null;
+      return undefined;
+    }
+
+    const DURATION_MS = 18000;
+
+    const tick = (now) => {
+      if (lastTickRef.current == null) {
+        lastTickRef.current = now;
+      }
+      const deltaMs = now - lastTickRef.current;
+      lastTickRef.current = now;
+
+      setSimProgress((prev) => {
+        const next = prev + (deltaMs * simSpeed) / DURATION_MS;
+        if (next >= 1) {
+          setSimPlaying(false);
+          return 1;
+        }
+        return next;
+      });
+
+      animFrameRef.current = requestAnimationFrame(tick);
+    };
+
+    animFrameRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (animFrameRef.current) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+    };
+  }, [simPlaying, driverMode, simSpeed]);
 
   const handleAddStop = (stopInput) => {
     invalidateOptimization();
@@ -130,10 +369,23 @@ export default function App() {
           lat: Number(stopInput.lat),
           lng: Number(stopInput.lng),
           isDepot: isFirst,
+          weightKg: isFirst ? 0 : 2.0,
+          timeWindow: 'Anytime',
+          status: 'Pending',
+          priority: 'normal',
           legDistanceKm: 0,
           legDurationMin: 0,
         },
       ];
+      setOriginalStopsSnapshot(next);
+      return next;
+    });
+  };
+
+  const handleUpdateStop = (id, patch) => {
+    invalidateOptimization();
+    setStops((prev) => {
+      const next = prev.map((s) => (s.id === id ? { ...s, ...patch } : s));
       setOriginalStopsSnapshot(next);
       return next;
     });
@@ -155,6 +407,10 @@ export default function App() {
           lat,
           lng,
           isDepot: isFirst,
+          weightKg: isFirst ? 0 : 2.0,
+          timeWindow: 'Anytime',
+          status: 'Pending',
+          priority: 'normal',
           legDistanceKm: 0,
           legDurationMin: 0,
         },
@@ -189,6 +445,7 @@ export default function App() {
         .map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 }));
       if (filtered.length > 0 && !filtered.some((s) => s.isDepot)) {
         filtered[0].isDepot = true;
+        filtered[0].weightKg = 0;
       }
       setOriginalStopsSnapshot(filtered);
       return filtered;
@@ -201,10 +458,16 @@ export default function App() {
       const target = prev.find((s) => s.id === id);
       if (!target) return prev;
       const reordered = [
-        { ...target, isDepot: true, legDistanceKm: 0, legDurationMin: 0 },
+        { ...target, isDepot: true, weightKg: 0, legDistanceKm: 0, legDurationMin: 0 },
         ...prev
           .filter((s) => s.id !== id)
-          .map((s) => ({ ...s, isDepot: false, legDistanceKm: 0, legDurationMin: 0 })),
+          .map((s) => ({
+            ...s,
+            isDepot: false,
+            weightKg: s.weightKg > 0 ? s.weightKg : 2.0,
+            legDistanceKm: 0,
+            legDurationMin: 0,
+          })),
       ];
       setOriginalStopsSnapshot(reordered);
       return reordered;
@@ -248,6 +511,8 @@ export default function App() {
     setError('');
     setOptimizing(true);
     setJustSaved(false);
+    stopSimulation();
+    setSimProgress(0);
     setOriginalStopsSnapshot(stops);
 
     try {
@@ -256,17 +521,29 @@ export default function App() {
         roundTrip,
         useRoadMatrix: true,
         optimizeBy,
+        numDrivers,
+        maxCapacityKg,
       });
 
-      const updatedStops = result.stops.map((s) => ({
-        ...s,
-        id: s.id || makeId(),
+      const hydrateStops = (arr) =>
+        arr.map((s) => ({
+          ...s,
+          id: s.id || makeId(),
+          status: s.status || 'Pending',
+        }));
+
+      const updatedStops = hydrateStops(result.stops);
+      const updatedDrivers = (result.drivers || []).map((d) => ({
+        ...d,
+        stops: hydrateStops(d.stops || []),
       }));
 
       setStops(updatedStops);
+      setSelectedDriverIndex(0);
       setOptimizedRoute({
         ...result,
         stops: updatedStops,
+        drivers: updatedDrivers,
       });
     } catch (err) {
       setError(err.message || 'Optimization failed.');
@@ -275,17 +552,64 @@ export default function App() {
     }
   };
 
+  const persistCurrentRoute = async (customName) => {
+    const saved = await saveRoute({
+      ...optimizedRoute,
+      name: customName || optimizedRoute.name,
+    });
+
+    const mergeDbIds = (list) =>
+      list.map((s) => {
+        const match = saved.stops.find(
+          (dbStop) =>
+            dbStop.stopOrder === s.stopOrder &&
+            dbStop.label === s.label &&
+            Math.abs(dbStop.lat - s.lat) < 1e-6
+        );
+        return match ? { ...s, dbId: match.dbId, status: match.status } : s;
+      });
+
+    const syncedStops = mergeDbIds(optimizedRoute.stops);
+    const syncedDrivers = (optimizedRoute.drivers || []).map((d) => ({
+      ...d,
+      stops: d.stops.map((s) => {
+        if (s.isDepot) {
+          const depotMatch = saved.stops.find((ds) => ds.isDepot);
+          return depotMatch ? { ...s, dbId: depotMatch.dbId } : s;
+        }
+        const match = saved.stops.find(
+          (ds) =>
+            !ds.isDepot &&
+            ds.label === s.label &&
+            Math.abs(ds.lat - s.lat) < 1e-6 &&
+            Math.abs(ds.lng - s.lng) < 1e-6
+        );
+        return match ? { ...s, dbId: match.dbId, status: match.status } : s;
+      }),
+    }));
+
+    setStops(syncedStops);
+    setOptimizedRoute((prev) =>
+      prev
+        ? {
+            ...prev,
+            id: saved.id,
+            stops: syncedStops,
+            drivers: syncedDrivers,
+          }
+        : prev
+    );
+    setJustSaved(true);
+    await loadHistory();
+    return { saved, syncedDrivers };
+  };
+
   const handleSaveRoute = async (customName) => {
     if (!optimizedRoute) return;
     setSaving(true);
     setError('');
     try {
-      await saveRoute({
-        ...optimizedRoute,
-        name: customName || optimizedRoute.name,
-      });
-      setJustSaved(true);
-      await loadHistory();
+      await persistCurrentRoute(customName);
     } catch (err) {
       setError(err.message || 'Failed to save route.');
     } finally {
@@ -293,21 +617,93 @@ export default function App() {
     }
   };
 
+  const handleUpdateStopStatus = async (targetStop, newStatus) => {
+    setError('');
+
+    const applyLocalStatus = (prevStops, dbIdMatch) =>
+      prevStops.map((s) => {
+        const same =
+          (dbIdMatch && s.dbId === dbIdMatch) ||
+          s.id === targetStop.id ||
+          (!s.isDepot &&
+            s.label === targetStop.label &&
+            Math.abs(s.lat - targetStop.lat) < 1e-6 &&
+            Math.abs(s.lng - targetStop.lng) < 1e-6);
+        return same ? { ...s, status: newStatus } : s;
+      });
+
+    setStops((prev) => applyLocalStatus(prev, targetStop.dbId));
+    setOptimizedRoute((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        stops: applyLocalStatus(prev.stops, targetStop.dbId),
+        drivers: (prev.drivers || []).map((d) => ({
+          ...d,
+          stops: applyLocalStatus(d.stops || [], targetStop.dbId),
+        })),
+      };
+    });
+
+    try {
+      let dbId = targetStop.dbId;
+      if (!dbId && optimizedRoute) {
+        const { saved } = await persistCurrentRoute(optimizedRoute.name);
+        const matched = saved.stops.find(
+          (ds) =>
+            !ds.isDepot &&
+            ds.label === targetStop.label &&
+            Math.abs(ds.lat - targetStop.lat) < 1e-6 &&
+            Math.abs(ds.lng - targetStop.lng) < 1e-6
+        );
+        dbId = matched?.dbId;
+      }
+
+      if (dbId) {
+        await apiUpdateStopStatus(dbId, newStatus);
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to persist stop status.');
+    }
+  };
+
   const handleLoadSavedRoute = async (id) => {
     setError('');
+    stopSimulation();
+    setSimProgress(0);
+    setDriverMode(false);
+
     try {
       const loaded = await fetchRouteById(id);
       if (!loaded) return;
+
       const hydratedStops = loaded.stops.map((s) => ({
         ...s,
-        id: makeId(),
+        id: String(s.id || makeId()),
+        dbId: s.dbId || s.id,
       }));
+
+      const depotStop = hydratedStops.find((s) => s.isDepot);
+      const hydratedDrivers = (loaded.drivers || []).map((d) => {
+        const assignedStops = hydratedStops.filter(
+          (s) => !s.isDepot && (s.driverIndex ?? 0) === d.driverIndex
+        );
+        return {
+          ...d,
+          stops: depotStop ? [depotStop, ...assignedStops] : assignedStops,
+        };
+      });
+
       setStops(hydratedStops);
       setOriginalStopsSnapshot(hydratedStops);
       setRoundTrip(loaded.roundTrip);
+      setNumDrivers(loaded.numDrivers || 1);
+      setMaxCapacityKg(loaded.maxCapacityKg || 50);
+      setSelectedDriverIndex(0);
       setOptimizedRoute({
         ...loaded,
         stops: hydratedStops,
+        drivers: hydratedDrivers,
       });
       setJustSaved(true);
       setHistoryOpen(false);
@@ -325,136 +721,280 @@ export default function App() {
     }
   };
 
+  const handleToggleDriverMode = () => {
+    if (!optimizedRoute) {
+      setError('Optimize a route first to launch Driver Mode.');
+      return;
+    }
+    setError('');
+    setDriverMode((prev) => {
+      if (prev) {
+        stopSimulation();
+      } else {
+        setPinMode(false);
+      }
+      return !prev;
+    });
+  };
+
+  // Pre-optimization live weight estimate for warning badge
+  const totalPendingWeight = useMemo(
+    () =>
+      Number(
+        stops
+          .filter((s) => !s.isDepot)
+          .reduce((sum, s) => sum + (Number(s.weightKg) || 0), 0)
+          .toFixed(1)
+      ),
+    [stops]
+  );
+
+  const fleetCapacityLimit = Number((numDrivers * (Number(maxCapacityKg) || 50)).toFixed(1));
+  const showCapacityBadge = optimizedRoute
+    ? optimizedRoute.capacityWarning
+    : totalPendingWeight > fleetCapacityLimit;
+
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col lg:flex-row bg-slate-950 text-slate-100">
       {/* Left Control Sidebar */}
-      <aside className="w-full lg:w-[430px] xl:w-[460px] shrink-0 h-[52vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
+      <aside className="w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
         {/* Brand Header */}
-        <header className="px-5 py-3.5 border-b border-slate-800/90 flex items-center justify-between bg-slate-900/40">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+        <header className="px-4 py-3 border-b border-slate-800/90 flex items-center justify-between gap-2 bg-slate-900/40">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
               <Truck className="w-5 h-5 text-slate-950" />
             </div>
-            <div>
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-100">
-                RouteFlow Optimizer
+            <div className="min-w-0">
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-100 truncate">
+                RouteFlow Fleet
               </h1>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-400 truncate">
                 OSRM + OpenStreetMap · Zero-Cost TSP
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setHistoryOpen(true);
-              loadHistory();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
-          >
-            <History className="w-3.5 h-3.5 text-emerald-400" />
-            History
-            {savedRoutes.length > 0 && (
-              <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                {savedRoutes.length}
-              </span>
-            )}
-          </button>
-        </header>
-
-        {/* Scrollable Workspace */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Optimization Settings + Primary CTA */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-3">
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setRoundTrip((prev) => !prev);
-                  invalidateOptimization();
-                }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 font-medium border transition-colors cursor-pointer ${
-                  roundTrip
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                {roundTrip ? 'Round Trip: On' : 'One-Way Route'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setOptimizeBy((prev) => (prev === 'duration' ? 'distance' : 'duration'));
-                  invalidateOptimization();
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 font-medium border bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <Route className="w-3.5 h-3.5 text-sky-400" />
-                {optimizeBy === 'duration' ? 'Goal: Fastest ETA' : 'Goal: Shortest Km'}
-              </button>
-            </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleDriverMode}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                driverMode
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md shadow-emerald-500/25'
+                  : 'border-slate-700/80 bg-slate-900 hover:bg-slate-800 text-slate-200'
+              }`}
+              title="Toggle Driver Checklist & Route Simulation"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              Driver Mode
+            </button>
 
             <button
               type="button"
-              onClick={handleOptimize}
-              disabled={optimizing || stops.length < 2}
-              className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-45 disabled:pointer-events-none py-2.5 px-4 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+              onClick={() => {
+                setHistoryOpen(true);
+                loadHistory();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
             >
-              {optimizing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Calculating Optimal Road Route...
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4" />
-                  Optimize Route ({stops.length} Stops)
-                </>
+              <History className="w-3.5 h-3.5 text-emerald-400" />
+              {savedRoutes.length > 0 && (
+                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                  {savedRoutes.length}
+                </span>
               )}
             </button>
           </div>
+        </header>
 
-          {/* Route Stats & Savings */}
-          <RouteStats
+        {driverMode && optimizedRoute ? (
+          <DriverPanel
             optimizedRoute={optimizedRoute}
-            onSaveRoute={handleSaveRoute}
-            saving={saving}
-            justSaved={justSaved}
-          />
-
-          {/* Stop Search & Sequence List */}
-          <StopList
-            stops={stops}
-            optimizedStopOrder={Boolean(optimizedRoute)}
-            onAddStop={handleAddStop}
-            onRemoveStop={handleRemoveStop}
-            onSetDepot={handleSetDepot}
-            onMoveStop={handleMoveStop}
+            selectedDriverIndex={selectedDriverIndex}
+            onSelectDriver={(idx) => {
+              stopSimulation();
+              setSimProgress(0);
+              setSelectedDriverIndex(idx);
+            }}
+            onUpdateStopStatus={handleUpdateStopStatus}
             onFocusStop={setFocusedStop}
-            onLoadDemo={handleLoadDemo}
-            onClearStops={handleClearStops}
+            simPlaying={simPlaying}
+            simProgress={simProgress}
+            simSpeed={simSpeed}
+            upcomingStopKey={upcomingStopKey}
+            onToggleSimPlay={() => {
+              if (simProgress >= 1) setSimProgress(0);
+              setSimPlaying((p) => !p);
+            }}
+            onResetSim={() => {
+              stopSimulation();
+              setSimProgress(0);
+            }}
+            onChangeSimSpeed={setSimSpeed}
+            onExitDriverMode={() => {
+              stopSimulation();
+              setDriverMode(false);
+            }}
           />
-        </div>
+        ) : (
+          /* Scrollable Planning Workspace */
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {error && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Fleet & Optimization Settings + Primary CTA */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-3">
+              {/* Drivers + Max Capacity Row */}
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-2">
+                  <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
+                    <Users className="w-3.5 h-3.5 text-emerald-400" />
+                    Drivers
+                  </span>
+                  <select
+                    value={numDrivers}
+                    onChange={(e) => {
+                      setNumDrivers(Number(e.target.value) || 1);
+                      invalidateOptimization();
+                    }}
+                    aria-label="Number of Drivers"
+                    className="bg-slate-900 rounded-md border border-slate-700 px-1.5 py-0.5 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex items-center justify-between gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-2">
+                  <span className="inline-flex items-center gap-1 text-slate-300 font-medium">
+                    <Scale className="w-3.5 h-3.5 text-sky-400" />
+                    Max kg
+                  </span>
+                  <input
+                    type="number"
+                    min="5"
+                    max="2000"
+                    step="5"
+                    value={maxCapacityKg}
+                    onChange={(e) => {
+                      setMaxCapacityKg(Math.max(1, Number(e.target.value) || 50));
+                      invalidateOptimization();
+                    }}
+                    aria-label="Max Vehicle Capacity (kg)"
+                    className="w-14 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right text-xs font-bold text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              {/* Live Capacity Summary / Red Warning Badge */}
+              <div className="flex items-center justify-between text-[11px] px-0.5">
+                <span className="text-slate-400">
+                  Total Cargo: <strong className="text-slate-200">{totalPendingWeight} kg</strong>{' '}
+                  (Fleet cap: {fleetCapacityLimit} kg)
+                </span>
+                {showCapacityBadge && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-500/50 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                    <AlertTriangle className="w-3 h-3" />
+                    Over Capacity
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoundTrip((prev) => !prev);
+                    invalidateOptimization();
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 font-medium border transition-colors cursor-pointer ${
+                    roundTrip
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {roundTrip ? 'Round Trip: On' : 'One-Way Route'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOptimizeBy((prev) => (prev === 'duration' ? 'distance' : 'duration'));
+                    invalidateOptimization();
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 font-medium border bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700 transition-colors cursor-pointer"
+                >
+                  <Route className="w-3.5 h-3.5 text-sky-400" />
+                  {optimizeBy === 'duration' ? 'Goal: Fastest ETA' : 'Goal: Shortest Km'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOptimize}
+                disabled={optimizing || stops.length < 2}
+                className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-45 disabled:pointer-events-none py-2.5 px-4 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                {optimizing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Optimizing Fleet Routes...
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4" />
+                    Optimize {numDrivers > 1 ? `${numDrivers}-Driver Fleet` : 'Route'} ({stops.length} Stops)
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Route Stats, Fuel & CO2 Savings */}
+            <RouteStats
+              optimizedRoute={optimizedRoute}
+              onSaveRoute={handleSaveRoute}
+              saving={saving}
+              justSaved={justSaved}
+            />
+
+            {/* Stop Search, Constraints & Sequence List */}
+            <StopList
+              stops={stops}
+              optimizedStopOrder={Boolean(optimizedRoute)}
+              numDrivers={optimizedRoute?.numDrivers || numDrivers}
+              onAddStop={handleAddStop}
+              onUpdateStop={handleUpdateStop}
+              onRemoveStop={handleRemoveStop}
+              onSetDepot={handleSetDepot}
+              onMoveStop={handleMoveStop}
+              onFocusStop={setFocusedStop}
+              onLoadDemo={handleLoadDemo}
+              onClearStops={handleClearStops}
+            />
+          </div>
+        )}
       </aside>
 
       {/* Right Interactive Map Pane */}
-      <main className="flex-1 h-[48vh] lg:h-full relative">
+      <main className="flex-1 h-[46vh] lg:h-full relative">
         <MapView
           stops={stops}
           originalStops={originalStopsSnapshot}
           optimizedRoute={optimizedRoute}
           focusedStop={focusedStop}
           pinMode={pinMode}
+          driverMode={driverMode}
+          selectedDriverIndex={selectedDriverIndex}
+          truckPosition={truckPosition}
+          upcomingStopKey={upcomingStopKey}
           onTogglePinMode={() => setPinMode((prev) => !prev)}
           onMapClick={handleMapClick}
           onSetDepot={handleSetDepot}
