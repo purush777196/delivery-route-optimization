@@ -16,8 +16,10 @@ import {
   TrendingDown,
 } from 'lucide-react';
 import FleetUtilizationCard from './FleetUtilizationCard';
+import ShiftComplianceCard from './ShiftComplianceCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
+import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -38,6 +40,7 @@ export default function RouteStats({
   const [showEcoSettings, setShowEcoSettings] = useState(false);
   const [mileageKmPerL, setMileageKmPerL] = useState(15);
   const [fuelPriceInr, setFuelPriceInr] = useState(105);
+  const [serviceMinutesPerStop, setServiceMinutesPerStop] = useState(5);
 
   if (!optimizedRoute) {
     return (
@@ -104,6 +107,12 @@ export default function RouteStats({
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     getVehicleProfile
+  );
+
+  const shiftStatuses = calculateAllDriversShiftStatus(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    serviceMinutesPerStop
   );
 
   return (
@@ -282,6 +291,13 @@ export default function RouteStats({
         totalFleetCapacityKg={fleetUtilization.totalFleetCapacityKg}
         overallUtilizationPct={fleetUtilization.overallUtilizationPct}
         overloadedCount={fleetUtilization.overloadedCount}
+      />
+
+      {/* Driver Shift Compliance Card */}
+      <ShiftComplianceCard
+        shiftStatuses={shiftStatuses}
+        serviceMinutesPerStop={serviceMinutesPerStop}
+        onServiceTimeChange={setServiceMinutesPerStop}
       />
 
       {/* Routing source & Save form */}
