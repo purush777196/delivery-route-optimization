@@ -31,6 +31,7 @@ import RouteGeoExportMenu from './RouteGeoExportMenu';
 import RouteAnomalyCard from './RouteAnomalyCard';
 import RouteScenarioModal from './RouteScenarioModal';
 import LiveDispatchBoardModal from './LiveDispatchBoardModal';
+import CustomerNotifyModal from './CustomerNotifyModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -443,6 +444,12 @@ export default function RouteStats({
 
       {/* Live Dispatch Operations Board */}
       <LiveDispatchBoardModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Customer ETA Notification & Alert Generator */}
+      <CustomerNotifyModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
