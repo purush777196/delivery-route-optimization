@@ -43,6 +43,7 @@ import ZonePerformanceModal from './ZonePerformanceModal';
 import PriorityAnalyticsModal from './PriorityAnalyticsModal';
 import DriverPayoutModal from './DriverPayoutModal';
 import CodLedgerModal from './CodLedgerModal';
+import OperationsCommandModal from './OperationsCommandModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -501,6 +502,13 @@ export default function RouteStats({
 
       {/* Cash-on-Delivery Collection & Settlement Ledger */}
       <CodLedgerModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Operations Command Center & Executive Dispatch Scorecard */}
+      <OperationsCommandModal
+        depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
