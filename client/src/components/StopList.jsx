@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
+  Check,
   Clock,
   Flame,
   GripVertical,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
 import CsvImporterModal from './CsvImporterModal';
+import SavedDepotsModal from './SavedDepotsModal';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -47,8 +50,18 @@ export default function StopList({
   onLoadDemo,
   onClearStops,
   onImportCsv,
+  savedDepots = [],
+  depotsLoading = false,
+  onSelectSavedDepot,
+  onSaveCurrentDepot,
+  onSaveDepot,
+  onSetDefaultDepot,
+  onDeleteDepot,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [showDepotsModal, setShowDepotsModal] = useState(false);
+  const [savingDepotId, setSavingDepotId] = useState(null);
+  const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
   const [draggedIdx, setDraggedIdx] = useState(null);
   const [dragOverIdx, setDragOverIdx] = useState(null);
   const [query, setQuery] = useState('');
@@ -170,8 +183,55 @@ export default function StopList({
     setDragOverIdx(null);
   };
 
+  const currentDepot = stops.find((s) => s.isDepot) || stops[0] || null;
+  const matchedDepot = currentDepot
+    ? savedDepots.find(
+        (d) =>
+          d.name === currentDepot.label &&
+          Math.abs(Number(d.lat) - Number(currentDepot.lat)) < 1e-5 &&
+          Math.abs(Number(d.lng) - Number(currentDepot.lng)) < 1e-5
+      )
+    : null;
+
   return (
     <div className="flex flex-col gap-3">
+      {/* Saved Depots Quick Selector */}
+      <div className="flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/60 px-2.5 py-1.5 text-xs">
+        <Warehouse className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+        <span className="text-[11px] font-semibold text-slate-300 shrink-0">Depots</span>
+        <select
+          aria-label="Load saved depot"
+          value={matchedDepot ? String(matchedDepot.id) : ''}
+          onChange={(e) => {
+            const depotId = Number(e.target.value);
+            const chosen = savedDepots.find((d) => d.id === depotId);
+            if (chosen && onSelectSavedDepot) {
+              onSelectSavedDepot(chosen);
+            }
+          }}
+          disabled={savedDepots.length === 0}
+          className="flex-1 min-w-0 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2 py-1 text-[11px] text-slate-200 focus:border-emerald-500 focus:outline-none disabled:opacity-50 cursor-pointer"
+        >
+          <option value="">
+            {savedDepots.length === 0
+              ? 'No saved depots yet'
+              : `Select saved depot (${savedDepots.length})...`}
+          </option>
+          {savedDepots.map((depot) => (
+            <option key={depot.id} value={String(depot.id)}>
+              {depot.isDefault ? `★ ${depot.name} (Default)` : depot.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => setShowDepotsModal(true)}
+          className="shrink-0 rounded-lg border border-slate-700/80 bg-slate-800/90 hover:bg-slate-700 px-2 py-1 text-[11px] font-medium text-emerald-300 transition-colors cursor-pointer"
+        >
+          Manage
+        </button>
+      </div>
+
       {/* Address Search Box */}
       <div ref={containerRef} className="relative">
         <div className="relative flex items-center">
@@ -397,6 +457,43 @@ export default function StopList({
                       </div>
                     )}
 
+                    {stop.isDepot && (
+                      <div
+                        className="mt-2 flex items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!onSaveCurrentDepot) return;
+                            setSavingDepotId(stop.id);
+                            try {
+                              const saved = await onSaveCurrentDepot(stop);
+                              if (saved) {
+                                setSavedDepotFeedbackId(stop.id);
+                                setTimeout(() => setSavedDepotFeedbackId(null), 2000);
+                              }
+                            } finally {
+                              setSavingDepotId(null);
+                            }
+                          }}
+                          disabled={savingDepotId === stop.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {savingDepotId === stop.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : savedDepotFeedbackId === stop.id ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <BookmarkPlus className="w-3 h-3" />
+                          )}
+                          {savedDepotFeedbackId === stop.id
+                            ? 'Saved!'
+                            : 'Save Current Depot'}
+                        </button>
+                      </div>
+                    )}
+
                     {/* Phase 5 Inline Constraints (Weight, Time Window, Priority) */}
                     {!stop.isDepot && (
                       <div
@@ -517,6 +614,17 @@ export default function StopList({
         </div>
       )}
       <CsvImporterModal isOpen={showCsvModal} onClose={() => setShowCsvModal(false)} onImport={onImportCsv} />
+      <SavedDepotsModal
+        isOpen={showDepotsModal}
+        onClose={() => setShowDepotsModal(false)}
+        depots={savedDepots}
+        loading={depotsLoading}
+        currentDepot={currentDepot}
+        onSelectDepot={onSelectSavedDepot}
+        onSaveDepot={onSaveDepot}
+        onSetDefaultDepot={onSetDefaultDepot}
+        onDeleteDepot={onDeleteDepot}
+      />
     </div>
   );
 }

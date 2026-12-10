@@ -18,12 +18,16 @@ import RouteStats from './components/RouteStats';
 import HistoryDrawer from './components/HistoryDrawer';
 import DriverPanel from './components/DriverPanel';
 import {
+  deleteDepot as apiDeleteDepot,
   deleteRoute,
+  fetchDepots,
   fetchRouteById,
   fetchRoutes,
   optimizeRoute,
   reverseGeocode,
+  saveDepot,
   saveRoute,
+  setDefaultDepot as apiSetDefaultDepot,
   updateStopStatus as apiUpdateStopStatus,
 } from './services/api';
 
@@ -130,6 +134,23 @@ function makeId() {
   return `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function buildDepotStop(depot) {
+  return {
+    id: makeId(),
+    label: depot.name,
+    address: depot.address || '',
+    lat: Number(depot.lat),
+    lng: Number(depot.lng),
+    isDepot: true,
+    weightKg: 0,
+    timeWindow: 'Anytime',
+    status: 'Pending',
+    priority: 'normal',
+    legDistanceKm: 0,
+    legDurationMin: 0,
+  };
+}
+
 function buildPolylineMetrics(geometry) {
   if (!Array.isArray(geometry) || geometry.length < 2) {
     return { points: [], cumDist: [0], totalDist: 0 };
@@ -224,6 +245,14 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [savedDepots, setSavedDepots] = useState([]);
+  const [depotsLoading, setDepotsLoading] = useState(false);
+  const stopsRef = useRef(stops);
+  const autoAppliedDefaultDepotRef = useRef(false);
+
+  useEffect(() => {
+    stopsRef.current = stops;
+  }, [stops]);
 
   // Phase 5 Driver Mode & Live Truck Simulation State
   const [driverMode, setDriverMode] = useState(false);
@@ -246,9 +275,33 @@ export default function App() {
     }
   }, []);
 
+  const loadDepots = useCallback(async () => {
+    setDepotsLoading(true);
+    try {
+      const list = await fetchDepots();
+      setSavedDepots(list);
+      if (!autoAppliedDefaultDepotRef.current) {
+        autoAppliedDefaultDepotRef.current = true;
+        if (stopsRef.current.length === 0) {
+          const defaultDepot = list.find((d) => d.isDefault);
+          if (defaultDepot) {
+            const newDepot = buildDepotStop(defaultDepot);
+            setStops([newDepot]);
+            setOriginalStopsSnapshot([newDepot]);
+          }
+        }
+      }
+    } catch {
+      // Ignore silent background depot load error
+    } finally {
+      setDepotsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadHistory();
-  }, [loadHistory]);
+    loadDepots();
+  }, [loadHistory, loadDepots]);
 
   const stopSimulation = useCallback(() => {
     setSimPlaying(false);
@@ -520,6 +573,86 @@ export default function App() {
     },
     [handleReorderStop]
   );
+
+  const handleSelectSavedDepot = useCallback(
+    (depot) => {
+      if (!depot) return;
+      invalidateOptimization();
+      setOrderChanged(false);
+      const newDepot = buildDepotStop(depot);
+      setStops((prev) => {
+        const rest =
+          prev.length > 0
+            ? prev.slice(1).map((s) => ({
+                ...s,
+                isDepot: false,
+                weightKg: s.weightKg > 0 ? s.weightKg : 2.0,
+                legDistanceKm: 0,
+                legDurationMin: 0,
+              }))
+            : [];
+        const next = [newDepot, ...rest];
+        setOriginalStopsSnapshot(next);
+        return next;
+      });
+      setFocusedStop(newDepot);
+    },
+    [invalidateOptimization]
+  );
+
+  const handleSaveDepot = useCallback(
+    async (depotInput) => {
+      setError('');
+      const created = await saveDepot(depotInput);
+      await loadDepots();
+      return created;
+    },
+    [loadDepots]
+  );
+
+  const handleSaveCurrentDepot = useCallback(
+    async (depotStop) => {
+      const target =
+        depotStop || stopsRef.current.find((s) => s.isDepot) || stopsRef.current[0];
+      if (!target) return null;
+      try {
+        return await handleSaveDepot({
+          name: target.label,
+          address: target.address || '',
+          lat: target.lat,
+          lng: target.lng,
+          isDefault: false,
+        });
+      } catch (err) {
+        setError(err.message || 'Failed to save depot.');
+        return null;
+      }
+    },
+    [handleSaveDepot]
+  );
+
+  const handleSetDefaultDepot = useCallback(
+    async (depotId) => {
+      setError('');
+      try {
+        await apiSetDefaultDepot(depotId);
+        await loadDepots();
+      } catch (err) {
+        setError(err.message || 'Failed to update default depot.');
+      }
+    },
+    [loadDepots]
+  );
+
+  const handleDeleteDepot = useCallback(async (depotId) => {
+    setError('');
+    try {
+      await apiDeleteDepot(depotId);
+      setSavedDepots((prev) => prev.filter((d) => d.id !== depotId));
+    } catch (err) {
+      setError(err.message || 'Failed to delete depot.');
+    }
+  }, []);
 
   const handleLoadDemo = () => {
     invalidateOptimization();
@@ -1055,6 +1188,13 @@ export default function App() {
               onLoadDemo={handleLoadDemo}
               onClearStops={handleClearStops}
               onImportCsv={handleImportCsv}
+              savedDepots={savedDepots}
+              depotsLoading={depotsLoading}
+              onSelectSavedDepot={handleSelectSavedDepot}
+              onSaveCurrentDepot={handleSaveCurrentDepot}
+              onSaveDepot={handleSaveDepot}
+              onSetDefaultDepot={handleSetDefaultDepot}
+              onDeleteDepot={handleDeleteDepot}
             />
           </div>
         )}
