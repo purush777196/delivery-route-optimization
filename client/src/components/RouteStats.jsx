@@ -22,6 +22,7 @@ import DriverBreakCard from './DriverBreakCard';
 import CompatibilityCheckCard from './CompatibilityCheckCard';
 import EvRangeCard from './EvRangeCard';
 import LoadingManifestModal from './LoadingManifestModal';
+import WorkloadBalanceCard from './WorkloadBalanceCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -30,6 +31,7 @@ import { scheduleDriverBreaks } from '../utils/breakScheduler';
 import { checkFleetCompatibility } from '../utils/vehicleCompatibility';
 import { estimateEvFleetRange } from '../utils/evRangeEstimator';
 import { buildLoadingManifest } from '../utils/loadingManifest';
+import { analyzeWorkloadBalance } from '../utils/workloadBalance';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -154,6 +156,12 @@ export default function RouteStats({
   );
 
   const loadingManifest = buildLoadingManifest(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    getVehicleProfile
+  );
+
+  const workload = analyzeWorkloadBalance(
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     getVehicleProfile
@@ -380,6 +388,9 @@ export default function RouteStats({
         manifest={loadingManifest}
         optimizedRoute={optimizedRoute}
       />
+
+      {/* Workload Balance Card */}
+      <WorkloadBalanceCard workload={workload} />
 
       {/* Routing source & Save form */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
