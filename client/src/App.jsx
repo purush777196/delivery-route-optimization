@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUp,
   History,
   Loader2,
   Navigation,
@@ -149,6 +150,37 @@ function makeId() {
   return `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function buildDeliveryStop(stopInput, isDepot = false) {
+  const fields = { ...stopInput };
+  [
+    'id',
+    'dbId',
+    'driverIndex',
+    'stopOrder',
+    'isDepot',
+    'status',
+    'legDistanceKm',
+    'legDurationMin',
+  ].forEach((key) => delete fields[key]);
+
+  return {
+    ...fields,
+    id: makeId(),
+    label: String(stopInput.label || ''),
+    address: String(stopInput.address || ''),
+    lat: Number(stopInput.lat),
+    lng: Number(stopInput.lng),
+    isDepot,
+    weightKg: isDepot ? 0 : Number(stopInput.weightKg) || 2.0,
+    timeWindow: stopInput.timeWindow || 'Anytime',
+    status: 'Pending',
+    priority: stopInput.priority || 'normal',
+    legDistanceKm: 0,
+    legDurationMin: 0,
+    ...(Array.isArray(fields.tags) ? { tags: [...fields.tags] } : {}),
+  };
+}
+
 function buildDepotStop(depot) {
   return {
     id: makeId(),
@@ -241,6 +273,8 @@ function findClosestProgress(metrics, lat, lng) {
 
 export default function App() {
   const [stops, setStops] = useState(DEMO_STOPS);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
+  const planningScrollRef = useRef(null);
   const [originalStopsSnapshot, setOriginalStopsSnapshot] = useState(DEMO_STOPS);
   const [optimizedRoute, setOptimizedRoute] = useState(null);
   const [focusedStop, setFocusedStop] = useState(null);
@@ -484,21 +518,28 @@ export default function App() {
       const isFirst = prev.length === 0;
       const next = [
         ...prev.map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 })),
-        {
-          id: makeId(),
-          label: stopInput.label,
-          address: stopInput.address || '',
-          lat: Number(stopInput.lat),
-          lng: Number(stopInput.lng),
-          isDepot: isFirst,
-          weightKg: isFirst ? 0 : 2.0,
-          timeWindow: 'Anytime',
-          status: 'Pending',
-          priority: 'normal',
-          legDistanceKm: 0,
-          legDurationMin: 0,
-        },
+        buildDeliveryStop(stopInput, isFirst),
       ];
+      setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
+      return next;
+    });
+  };
+
+  const handleDuplicateStops = (sourceStops) => {
+    const deliveryStops = sourceStops.filter((stop) => !stop.isDepot);
+    if (deliveryStops.length === 0) return;
+
+    invalidateOptimization();
+    setStops((prev) => {
+      const ids = new Set(prev.map((stop) => stop.id));
+      const duplicates = deliveryStops.map((stop) => {
+        const duplicate = buildDeliveryStop(stop);
+        while (ids.has(duplicate.id)) duplicate.id = makeId();
+        ids.add(duplicate.id);
+        return duplicate;
+      });
+      const next = [...prev, ...duplicates];
       setOriginalStopsSnapshot(next);
       pushSnapshot(next);
       return next;
@@ -965,8 +1006,9 @@ export default function App() {
 
   const handleUpdateStopStatus = async (targetStop, newStatus) => {
     setError('');
+    const previousStatus = targetStop.status || 'Pending';
 
-    const applyLocalStatus = (prevStops, dbIdMatch) =>
+    const applyLocalStatus = (prevStops, dbIdMatch, status = newStatus) =>
       prevStops.map((s) => {
         const same =
           (dbIdMatch && s.dbId === dbIdMatch) ||
@@ -975,7 +1017,7 @@ export default function App() {
             s.label === targetStop.label &&
             Math.abs(s.lat - targetStop.lat) < 1e-6 &&
             Math.abs(s.lng - targetStop.lng) < 1e-6);
-        return same ? { ...s, status: newStatus } : s;
+        return same ? { ...s, status } : s;
       });
 
     setStops((prev) => applyLocalStatus(prev, targetStop.dbId));
@@ -984,9 +1026,9 @@ export default function App() {
       return {
         ...prev,
         stops: applyLocalStatus(prev.stops, targetStop.dbId),
-        drivers: (prev.drivers || []).map((d) => ({
-          ...d,
-          stops: applyLocalStatus(d.stops || [], targetStop.dbId),
+        drivers: (prev.drivers || []).map((driver) => ({
+          ...driver,
+          stops: applyLocalStatus(driver.stops || [], targetStop.dbId),
         })),
       };
     });
@@ -1008,8 +1050,22 @@ export default function App() {
       if (dbId) {
         await apiUpdateStopStatus(dbId, newStatus);
       }
+      return true;
     } catch (err) {
+      setStops((prev) => applyLocalStatus(prev, targetStop.dbId, previousStatus));
+      setOptimizedRoute((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          stops: applyLocalStatus(prev.stops, targetStop.dbId, previousStatus),
+          drivers: (prev.drivers || []).map((driver) => ({
+            ...driver,
+            stops: applyLocalStatus(driver.stops || [], targetStop.dbId, previousStatus),
+          })),
+        };
+      });
       setError(err.message || 'Failed to persist stop status.');
+      return false;
     }
   };
 
@@ -1104,6 +1160,13 @@ export default function App() {
     [stops]
   );
 
+  const deliveryStops = stops.filter((stop) => !stop.isDepot);
+  const deliveryCompletionPercent = deliveryStops.length
+    ? Math.round(
+        (deliveryStops.filter((stop) => stop.status === 'Delivered').length / deliveryStops.length) * 100
+      )
+    : 0;
+
   const fleetCapacityLimit = Number((numDrivers * (Number(maxCapacityKg) || 50)).toFixed(1));
   const showCapacityBadge = optimizedRoute
     ? optimizedRoute.capacityWarning
@@ -1118,7 +1181,7 @@ export default function App() {
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col lg:flex-row bg-slate-950 text-slate-100">
       {/* Left Control Sidebar */}
-      <aside className="w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
+      <aside className="relative w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
         {/* Brand Header */}
         <header className="px-4 py-3 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2 bg-slate-900/40">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1195,20 +1258,58 @@ export default function App() {
 
         <section
           aria-label="Fleet overview"
-          className="mx-4 mt-4 flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+          className="mx-4 mt-4 grid gap-3"
         >
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+                <Truck className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <span className="text-sm font-medium text-slate-300">Total Vehicles</span>
+            </div>
+            <span
+              className="text-2xl font-bold tracking-tight text-slate-100"
+              aria-label="Vehicle count unavailable"
+            >
+              —
+            </span>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
               <Truck className="h-5 w-5" aria-hidden="true" />
             </div>
-            <span className="text-sm font-medium text-slate-300">Total Vehicles</span>
+            <span className="text-sm font-medium text-slate-300">Active Vehicles</span>
           </div>
-          <span
-            className="text-2xl font-bold tracking-tight text-slate-100"
-            aria-label="Vehicle count unavailable"
-          >
-            —
-          </span>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Total Delivery Stops</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {stops.filter((stop) => !stop.isDepot).length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Delivered Stops</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {stops.filter((stop) => !stop.isDepot && stop.status === 'Delivered').length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Delivery Completion</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {deliveryCompletionPercent}%
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Pending Deliveries</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {stops.filter((stop) => !stop.isDepot && stop.status === 'Pending').length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Skipped Stops</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {stops.filter((stop) => !stop.isDepot && stop.status === 'Skipped').length}
+            </span>
+          </div>
         </section>
 
         {driverMode && optimizedRoute ? (
@@ -1244,7 +1345,11 @@ export default function App() {
           />
         ) : (
           /* Scrollable Planning Workspace */
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div
+            ref={planningScrollRef}
+            className="flex-1 overflow-y-auto p-4 space-y-4"
+            onScroll={(event) => setShowScrollToTop(event.currentTarget.scrollTop > 120)}
+          >
             {error && (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
@@ -1401,6 +1506,24 @@ export default function App() {
             />
 
             {/* Stop Search, Constraints & Sequence List */}
+            <div
+              role="group"
+              aria-label="Delivery status legend"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-[10px] font-medium text-slate-300"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-500" aria-hidden="true" />
+                Pending
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                Delivered
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                Skipped
+              </span>
+            </div>
             <StopList
               stops={stops}
               optimizedStopOrder={Boolean(optimizedRoute)}
@@ -1418,6 +1541,7 @@ export default function App() {
               onApplySort={handleApplySort}
               onBatchUpdateStops={handleBatchUpdateStops}
               onBatchRemoveStops={handleBatchRemoveStops}
+              onDuplicateStops={handleDuplicateStops}
               onMergeDuplicates={handleMergeDuplicates}
               savedDepots={savedDepots}
               depotsLoading={depotsLoading}
@@ -1426,8 +1550,19 @@ export default function App() {
               onSaveDepot={handleSaveDepot}
               onSetDefaultDepot={handleSetDefaultDepot}
               onDeleteDepot={handleDeleteDepot}
+              onUpdateStopStatus={handleUpdateStopStatus}
             />
           </div>
+        )}
+        {showScrollToTop && (
+          <button
+            type="button"
+            onClick={() => planningScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Scroll to top"
+            className="absolute bottom-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-900/95 text-slate-200 shadow-lg shadow-black/30 transition-colors hover:bg-slate-800 hover:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          </button>
         )}
       </aside>
 
