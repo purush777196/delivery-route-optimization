@@ -18,13 +18,18 @@ import RouteStats from './components/RouteStats';
 import HistoryDrawer from './components/HistoryDrawer';
 import DriverPanel from './components/DriverPanel';
 import JsonBackupButtons from './components/JsonBackupButtons';
+import { mergeDuplicateStops } from './utils/geoUtils';
 import {
+  deleteDepot as apiDeleteDepot,
   deleteRoute,
+  fetchDepots,
   fetchRouteById,
   fetchRoutes,
   optimizeRoute,
   reverseGeocode,
+  saveDepot,
   saveRoute,
+  setDefaultDepot as apiSetDefaultDepot,
   updateStopStatus as apiUpdateStopStatus,
 } from './services/api';
 
@@ -131,6 +136,23 @@ function makeId() {
   return `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function buildDepotStop(depot) {
+  return {
+    id: makeId(),
+    label: depot.name,
+    address: depot.address || '',
+    lat: Number(depot.lat),
+    lng: Number(depot.lng),
+    isDepot: true,
+    weightKg: 0,
+    timeWindow: 'Anytime',
+    status: 'Pending',
+    priority: 'normal',
+    legDistanceKm: 0,
+    legDurationMin: 0,
+  };
+}
+
 function buildPolylineMetrics(geometry) {
   if (!Array.isArray(geometry) || geometry.length < 2) {
     return { points: [], cumDist: [0], totalDist: 0 };
@@ -219,11 +241,20 @@ export default function App() {
   const [optimizing, setOptimizing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [orderChanged, setOrderChanged] = useState(false);
   const [error, setError] = useState('');
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [savedDepots, setSavedDepots] = useState([]);
+  const [depotsLoading, setDepotsLoading] = useState(false);
+  const stopsRef = useRef(stops);
+  const autoAppliedDefaultDepotRef = useRef(false);
+
+  useEffect(() => {
+    stopsRef.current = stops;
+  }, [stops]);
 
   // Phase 5 Driver Mode & Live Truck Simulation State
   const [driverMode, setDriverMode] = useState(false);
@@ -246,9 +277,33 @@ export default function App() {
     }
   }, []);
 
+  const loadDepots = useCallback(async () => {
+    setDepotsLoading(true);
+    try {
+      const list = await fetchDepots();
+      setSavedDepots(list);
+      if (!autoAppliedDefaultDepotRef.current) {
+        autoAppliedDefaultDepotRef.current = true;
+        if (stopsRef.current.length === 0) {
+          const defaultDepot = list.find((d) => d.isDefault);
+          if (defaultDepot) {
+            const newDepot = buildDepotStop(defaultDepot);
+            setStops([newDepot]);
+            setOriginalStopsSnapshot([newDepot]);
+          }
+        }
+      }
+    } catch {
+      // Ignore silent background depot load error
+    } finally {
+      setDepotsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadHistory();
-  }, [loadHistory]);
+    loadDepots();
+  }, [loadHistory, loadDepots]);
 
   const stopSimulation = useCallback(() => {
     setSimPlaying(false);
@@ -475,23 +530,144 @@ export default function App() {
     });
   };
 
-  const handleMoveStop = (index, direction) => {
-    const targetIdx = index + direction;
-    if (targetIdx < 0 || targetIdx >= stops.length) return;
-    if (stops[targetIdx]?.isDepot) return;
+  const handleReorderStop = useCallback(
+    (fromIndex, toIndex) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= stops.length ||
+        toIndex >= stops.length
+      ) {
+        return;
+      }
+      if (stops[fromIndex]?.isDepot || stops[toIndex]?.isDepot) return;
 
+      if (optimizedRoute) {
+        setOrderChanged(true);
+      }
+      invalidateOptimization();
+      setStops((prev) => {
+        if (
+          fromIndex === toIndex ||
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= prev.length ||
+          toIndex >= prev.length ||
+          prev[fromIndex]?.isDepot ||
+          prev[toIndex]?.isDepot
+        ) {
+          return prev;
+        }
+        const copy = prev.map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 }));
+        const [moved] = copy.splice(fromIndex, 1);
+        copy.splice(toIndex, 0, moved);
+        setOriginalStopsSnapshot(copy);
+        return copy;
+      });
+    },
+    [invalidateOptimization, optimizedRoute, stops]
+  );
+
+  const handleMoveStop = useCallback(
+    (index, direction) => {
+      handleReorderStop(index, index + direction);
+    },
+    [handleReorderStop]
+  );
+
+  const handleApplySort = (sortedStops) => {
+    if (optimizedRoute) {
+      setOrderChanged(true);
+    }
     invalidateOptimization();
-    setStops((prev) => {
-      const copy = prev.map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 }));
-      const [moved] = copy.splice(index, 1);
-      copy.splice(targetIdx, 0, moved);
-      setOriginalStopsSnapshot(copy);
-      return copy;
-    });
+    setStops(sortedStops);
+    setOriginalStopsSnapshot(sortedStops);
   };
+
+  const handleSelectSavedDepot = useCallback(
+    (depot) => {
+      if (!depot) return;
+      invalidateOptimization();
+      setOrderChanged(false);
+      const newDepot = buildDepotStop(depot);
+      setStops((prev) => {
+        const rest =
+          prev.length > 0
+            ? prev.slice(1).map((s) => ({
+                ...s,
+                isDepot: false,
+                weightKg: s.weightKg > 0 ? s.weightKg : 2.0,
+                legDistanceKm: 0,
+                legDurationMin: 0,
+              }))
+            : [];
+        const next = [newDepot, ...rest];
+        setOriginalStopsSnapshot(next);
+        return next;
+      });
+      setFocusedStop(newDepot);
+    },
+    [invalidateOptimization]
+  );
+
+  const handleSaveDepot = useCallback(
+    async (depotInput) => {
+      setError('');
+      const created = await saveDepot(depotInput);
+      await loadDepots();
+      return created;
+    },
+    [loadDepots]
+  );
+
+  const handleSaveCurrentDepot = useCallback(
+    async (depotStop) => {
+      const target =
+        depotStop || stopsRef.current.find((s) => s.isDepot) || stopsRef.current[0];
+      if (!target) return null;
+      try {
+        return await handleSaveDepot({
+          name: target.label,
+          address: target.address || '',
+          lat: target.lat,
+          lng: target.lng,
+          isDefault: false,
+        });
+      } catch (err) {
+        setError(err.message || 'Failed to save depot.');
+        return null;
+      }
+    },
+    [handleSaveDepot]
+  );
+
+  const handleSetDefaultDepot = useCallback(
+    async (depotId) => {
+      setError('');
+      try {
+        await apiSetDefaultDepot(depotId);
+        await loadDepots();
+      } catch (err) {
+        setError(err.message || 'Failed to update default depot.');
+      }
+    },
+    [loadDepots]
+  );
+
+  const handleDeleteDepot = useCallback(async (depotId) => {
+    setError('');
+    try {
+      await apiDeleteDepot(depotId);
+      setSavedDepots((prev) => prev.filter((d) => d.id !== depotId));
+    } catch (err) {
+      setError(err.message || 'Failed to delete depot.');
+    }
+  }, []);
 
   const handleLoadDemo = () => {
     invalidateOptimization();
+    setOrderChanged(false);
     const freshDemo = DEMO_STOPS.map((s) => ({ ...s, id: makeId() }));
     setStops(freshDemo);
     setOriginalStopsSnapshot(freshDemo);
@@ -499,14 +675,9 @@ export default function App() {
 
   const handleClearStops = () => {
     invalidateOptimization();
+    setOrderChanged(false);
     setStops([]);
     setOriginalStopsSnapshot([]);
-  };
-
-  const handleApplySort = (sortedStops) => {
-    invalidateOptimization();
-    setStops(sortedStops);
-    setOriginalStopsSnapshot(sortedStops);
   };
 
   const handleImportJsonRoute = ({ stops: importedStops, settings: importedSettings }) => {
@@ -535,6 +706,7 @@ export default function App() {
           timeWindow: stop.timeWindow || 'Anytime',
           status: 'Pending',
           priority: stop.priority || 'normal',
+          ...(stop.deliveryNotes ? { deliveryNotes: stop.deliveryNotes } : {}),
           legDistanceKm: 0,
           legDurationMin: 0,
         })),
@@ -547,6 +719,15 @@ export default function App() {
       // The MapController in MapView will auto-fit when stops.length changes
     }, 0);
   };
+
+  const handleMergeDuplicates = useCallback(() => {
+    invalidateOptimization();
+    setStops((prev) => {
+      const merged = mergeDuplicateStops(prev);
+      setOriginalStopsSnapshot(merged);
+      return merged;
+    });
+  }, [invalidateOptimization]);
 
   const handleOptimize = async () => {
     if (stops.length < 2) {
@@ -586,6 +767,7 @@ export default function App() {
 
       setStops(updatedStops);
       setSelectedDriverIndex(0);
+      setOrderChanged(false);
       setOptimizedRoute({
         ...result,
         stops: updatedStops,
@@ -746,6 +928,7 @@ export default function App() {
       setNumDrivers(loaded.numDrivers || 1);
       setMaxCapacityKg(loaded.maxCapacityKg || 50);
       setSelectedDriverIndex(0);
+      setOrderChanged(false);
       setOptimizedRoute({
         ...loaded,
         stops: hydratedStops,
@@ -805,7 +988,7 @@ export default function App() {
       {/* Left Control Sidebar */}
       <aside className="w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
         {/* Brand Header */}
-        <header className="px-4 py-3 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2 bg-slate-900/40">
+        <header className="px-4 py-3 border-b border-slate-800/90 flex items-center justify-between gap-2 bg-slate-900/40">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
               <Truck className="w-5 h-5 text-slate-950" />
@@ -820,8 +1003,12 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <JsonBackupButtons stops={stops} settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg }} onImportRoute={handleImportJsonRoute} />
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <JsonBackupButtons
+              stops={stops}
+              settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg }}
+              onImportRoute={handleImportJsonRoute}
+            />
             <button
               type="button"
               onClick={handleToggleDriverMode}
@@ -984,24 +1171,34 @@ export default function App() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={handleOptimize}
-                disabled={optimizing || stops.length < 2}
-                className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-45 disabled:pointer-events-none py-2.5 px-4 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
-              >
-                {optimizing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Optimizing Fleet Routes...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4" />
-                    Optimize {numDrivers > 1 ? `${numDrivers}-Driver Fleet` : 'Route'} ({stops.length} Stops)
-                  </>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOptimize}
+                  disabled={optimizing || stops.length < 2}
+                  className="flex-1 min-w-[180px] rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-45 disabled:pointer-events-none py-2.5 px-4 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                >
+                  {optimizing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Optimizing Fleet Routes...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-4 h-4" />
+                      Optimize {numDrivers > 1 ? `${numDrivers}-Driver Fleet` : 'Route'} ({stops.length} Stops)
+                    </>
+                  )}
+                </button>
+                {orderChanged && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 shrink-0"
+                    role="status"
+                  >
+                    Order changed — re-optimize
+                  </span>
                 )}
-              </button>
+              </div>
             </div>
 
             {/* Route Stats, Fuel & CO2 Savings */}
@@ -1022,11 +1219,20 @@ export default function App() {
               onRemoveStop={handleRemoveStop}
               onSetDepot={handleSetDepot}
               onMoveStop={handleMoveStop}
+              onReorderStop={handleReorderStop}
               onFocusStop={setFocusedStop}
               onLoadDemo={handleLoadDemo}
               onClearStops={handleClearStops}
               onImportCsv={handleImportCsv}
               onApplySort={handleApplySort}
+              onMergeDuplicates={handleMergeDuplicates}
+              savedDepots={savedDepots}
+              depotsLoading={depotsLoading}
+              onSelectSavedDepot={handleSelectSavedDepot}
+              onSaveCurrentDepot={handleSaveCurrentDepot}
+              onSaveDepot={handleSaveDepot}
+              onSetDefaultDepot={handleSetDefaultDepot}
+              onDeleteDepot={handleDeleteDepot}
             />
           </div>
         )}
@@ -1038,6 +1244,7 @@ export default function App() {
           stops={stops}
           originalStops={originalStopsSnapshot}
           optimizedRoute={optimizedRoute}
+          roundTrip={roundTrip}
           focusedStop={focusedStop}
           pinMode={pinMode}
           driverMode={driverMode}
