@@ -1093,6 +1093,10 @@ export default function App() {
           </div>
         </header>
 
+        <section className="mx-4 mt-4 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-200">Total Vehicles</h2>
+        </section>
+
         {driverMode && optimizedRoute ? (
           <DriverPanel
             optimizedRoute={optimizedRoute}
