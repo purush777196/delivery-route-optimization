@@ -29,6 +29,7 @@ import RouteLegsModal from './RouteLegsModal';
 import SlaComplianceCard from './SlaComplianceCard';
 import RouteGeoExportMenu from './RouteGeoExportMenu';
 import RouteAnomalyCard from './RouteAnomalyCard';
+import RouteScenarioModal from './RouteScenarioModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -430,6 +431,12 @@ export default function RouteStats({
       {/* Dispatch Handoff Modal */}
       <DispatchHandoffModal
         optimizedRoute={optimizedRoute}
+        driverRoster={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Route Scenario Comparison Modal */}
+      <RouteScenarioModal
+        driverRoutes={optimizedRoute.drivers || []}
         driverRoster={optimizedRoute.driverRoster || []}
       />
 
