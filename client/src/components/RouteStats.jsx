@@ -34,6 +34,7 @@ import LiveDispatchBoardModal from './LiveDispatchBoardModal';
 import CustomerNotifyModal from './CustomerNotifyModal';
 import FailedRecoveryModal from './FailedRecoveryModal';
 import EodReportModal from './EodReportModal';
+import UnitEconomicsModal from './UnitEconomicsModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -438,6 +439,12 @@ export default function RouteStats({
 
       {/* End-of-Day Dispatch Summary Report */}
       <EodReportModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Cost-Per-Stop & Unit Economics Breakdown */}
+      <UnitEconomicsModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
