@@ -94,6 +94,7 @@ export default function StopList({
     }
   });
   const [selectedStopIds, setSelectedStopIds] = useState([]);
+  const [resettingPending, setResettingPending] = useState(false);
   const [markingSkipped, setMarkingSkipped] = useState(false);
   const [markingDelivered, setMarkingDelivered] = useState(false);
   const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
@@ -208,6 +209,16 @@ export default function StopList({
     filters.sortBy === 'current';
 
   const selectedSet = useMemo(() => new Set(selectedStopIds), [selectedStopIds]);
+  const eligiblePendingResetStops = useMemo(
+    () =>
+      stops.filter(
+        (stop) =>
+          !stop.isDepot &&
+          (stop.status === 'Delivered' || stop.status === 'Skipped') &&
+          selectedSet.has(stop.id)
+      ),
+    [stops, selectedSet]
+  );
   const eligibleSkippedStops = useMemo(
     () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Skipped' && selectedSet.has(stop.id)),
     [stops, selectedSet]
@@ -259,6 +270,42 @@ export default function StopList({
       selectedStopIds.forEach((id) => onRemoveStop(id));
     }
     setSelectedStopIds([]);
+  };
+
+  const handleResetSelectedToPending = async () => {
+    if (
+      resettingPending ||
+      eligiblePendingResetStops.length === 0 ||
+      !onUpdateStopStatus
+    ) {
+      return;
+    }
+
+    setResettingPending(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligiblePendingResetStops) {
+      try {
+        if (await onUpdateStopStatus(stop, 'Pending')) successCount += 1;
+      } catch {
+        // Continue updating the remaining selected stops.
+      }
+    }
+
+    const failedCount = eligiblePendingResetStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligiblePendingResetStops.length} stops reset to Pending; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Reset ${successCount} stop${successCount === 1 ? '' : 's'} to Pending.`,
+          }
+    );
+    setResettingPending(false);
   };
 
   const handleMarkSelectedSkipped = async () => {
@@ -636,9 +683,12 @@ export default function StopList({
           onRemovePriority={() => handleBatchPatch({ priority: 'normal' })}
           onSetTimeWindow={(timeWindow) => handleBatchPatch({ timeWindow })}
           onSetWeight={(weightKg) => handleBatchPatch({ weightKg })}
+          eligiblePendingResetCount={eligiblePendingResetStops.length}
+          resettingPending={resettingPending}
+          bulkStatusNotice={bulkStatusNotice}
+          onResetSelectedToPending={handleResetSelectedToPending}
           eligibleSkippedCount={eligibleSkippedStops.length}
           markingSkipped={markingSkipped}
-          bulkStatusNotice={bulkStatusNotice}
           onMarkSelectedSkipped={handleMarkSelectedSkipped}
           eligibleDeliveredCount={eligibleSelectedStops.length}
           markingDelivered={markingDelivered}

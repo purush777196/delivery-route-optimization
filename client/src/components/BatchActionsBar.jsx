@@ -5,6 +5,7 @@ import {
   Clock,
   Download,
   Flame,
+  RotateCcw,
   Scale,
   Square,
   Trash2,
@@ -27,9 +28,12 @@ export default function BatchActionsBar({
   onRemovePriority,
   onSetTimeWindow,
   onSetWeight,
+  eligiblePendingResetCount,
+  resettingPending,
+  bulkStatusNotice,
+  onResetSelectedToPending,
   eligibleSkippedCount,
   markingSkipped,
-  bulkStatusNotice,
   onMarkSelectedSkipped,
   onExportSelected,
   eligibleDeliveredCount,
@@ -160,6 +164,16 @@ export default function BatchActionsBar({
             Apply
           </button>
         </form>
+
+        <button
+          type="button"
+          onClick={onResetSelectedToPending}
+          disabled={eligiblePendingResetCount === 0 || resettingPending}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-600/70 bg-slate-800/80 px-2 py-1 text-[11px] font-semibold text-slate-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <RotateCcw className="w-3 h-3" aria-hidden="true" />
+          {resettingPending ? 'Updating…' : 'Reset to Pending'}
+        </button>
 
         <button
           type="button"

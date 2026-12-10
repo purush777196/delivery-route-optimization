@@ -988,9 +988,9 @@ export default function App() {
       return {
         ...prev,
         stops: applyLocalStatus(prev.stops, targetStop.dbId),
-        drivers: (prev.drivers || []).map((d) => ({
-          ...d,
-          stops: applyLocalStatus(d.stops || [], targetStop.dbId),
+        drivers: (prev.drivers || []).map((driver) => ({
+          ...driver,
+          stops: applyLocalStatus(driver.stops || [], targetStop.dbId),
         })),
       };
     });
