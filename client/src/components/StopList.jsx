@@ -68,6 +68,7 @@ export default function StopList({
   onApplySort,
   onBatchUpdateStops,
   onBatchRemoveStops,
+  onUpdateStopStatus,
   onMergeDuplicates,
   savedDepots = [],
   depotsLoading = false,
@@ -93,6 +94,8 @@ export default function StopList({
     }
   });
   const [selectedStopIds, setSelectedStopIds] = useState([]);
+  const [markingSkipped, setMarkingSkipped] = useState(false);
+  const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
   const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
@@ -204,6 +207,10 @@ export default function StopList({
     filters.sortBy === 'current';
 
   const selectedSet = useMemo(() => new Set(selectedStopIds), [selectedStopIds]);
+  const eligibleSkippedStops = useMemo(
+    () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Skipped' && selectedSet.has(stop.id)),
+    [stops, selectedSet]
+  );
   const selectableIds = useMemo(
     () => displayedEntries.filter((e) => !e.stop.isDepot).map((e) => e.stop.id),
     [displayedEntries]
@@ -242,6 +249,36 @@ export default function StopList({
       selectedStopIds.forEach((id) => onRemoveStop(id));
     }
     setSelectedStopIds([]);
+  };
+
+  const handleMarkSelectedSkipped = async () => {
+    if (markingSkipped || eligibleSkippedStops.length === 0 || !onUpdateStopStatus) return;
+
+    setMarkingSkipped(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligibleSkippedStops) {
+      try {
+        if (await onUpdateStopStatus(stop, 'Skipped')) successCount += 1;
+      } catch {
+        // Continue so other selected stops can still be updated.
+      }
+    }
+
+    const failedCount = eligibleSkippedStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligibleSkippedStops.length} stops marked Skipped; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Marked ${successCount} stop${successCount === 1 ? '' : 's'} as Skipped.`,
+          }
+    );
+    setMarkingSkipped(false);
   };
 
   const handleExportSelected = () => {
@@ -547,6 +584,10 @@ export default function StopList({
           onRemovePriority={() => handleBatchPatch({ priority: 'normal' })}
           onSetTimeWindow={(timeWindow) => handleBatchPatch({ timeWindow })}
           onSetWeight={(weightKg) => handleBatchPatch({ weightKg })}
+          eligibleSkippedCount={eligibleSkippedStops.length}
+          markingSkipped={markingSkipped}
+          bulkStatusNotice={bulkStatusNotice}
+          onMarkSelectedSkipped={handleMarkSelectedSkipped}
           onExportSelected={handleExportSelected}
           onDeleteSelected={handleBatchDelete}
           onClearSelection={() => setSelectedStopIds([])}

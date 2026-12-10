@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Check,
   CheckSquare,
   Clock,
   Download,
@@ -26,6 +27,10 @@ export default function BatchActionsBar({
   onRemovePriority,
   onSetTimeWindow,
   onSetWeight,
+  eligibleSkippedCount,
+  markingSkipped,
+  bulkStatusNotice,
+  onMarkSelectedSkipped,
   onExportSelected,
   onDeleteSelected,
   onClearSelection,
@@ -155,6 +160,16 @@ export default function BatchActionsBar({
 
         <button
           type="button"
+          onClick={onMarkSelectedSkipped}
+          disabled={eligibleSkippedCount === 0 || markingSkipped}
+          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Check className="w-3 h-3" aria-hidden="true" />
+          {markingSkipped ? 'Updating…' : 'Mark as Skipped'}
+        </button>
+
+        <button
+          type="button"
           onClick={onExportSelected}
           className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 px-2 py-1 text-[11px] font-semibold text-sky-300 transition-colors cursor-pointer"
         >
@@ -173,6 +188,17 @@ export default function BatchActionsBar({
           </button>
         ) : null}
       </div>
+
+      {bulkStatusNotice && (
+        <p
+          role={bulkStatusNotice.type === 'error' ? 'alert' : 'status'}
+          className={`text-xs ${
+            bulkStatusNotice.type === 'error' ? 'text-rose-300' : 'text-emerald-300'
+          }`}
+        >
+          {bulkStatusNotice.message}
+        </p>
+      )}
 
       {confirmingDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
