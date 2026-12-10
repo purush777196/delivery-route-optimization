@@ -30,7 +30,9 @@ import StopFilterBar, {
   filterAndSortStops,
   sortAllStopsPreservingDepot,
 } from './StopFilterBar';
-import StopTagSelector, { StopTagBadges } from './StopTagSelector';
+import FrequentStopsPicker from './FrequentStopsPicker';
+import useFrequentStops from '../hooks/useFrequentStops';
+import StopTagSelector from './StopTagSelector';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -86,7 +88,11 @@ export default function StopList({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [openDropdown, setOpenDropdown] = useState(false);
+  const [showFrequentPicker, setShowFrequentPicker] = useState(false);
   const containerRef = useRef(null);
+  const frequentPickerAnchorRef = useRef(null);
+
+  const { frequentStops, loaded: frequentLoaded, addFrequentStop, removeFrequentStop } = useFrequentStops();
 
   const duplicateInfo = useMemo(() => findDuplicateStops(stops), [stops]);
 
@@ -378,7 +384,48 @@ export default function StopList({
             ))}
           </ul>
         )}
+
+        {/* Frequent Stops Picker Button */}
+        <button
+          ref={frequentPickerAnchorRef}
+          type="button"
+          onClick={() => setShowFrequentPicker(!showFrequentPicker)}
+          className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 hover:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 transition-colors cursor-pointer"
+          aria-haspopup="true"
+          aria-expanded={showFrequentPicker}
+          aria-label="Open frequent stops address book"
+        >
+          <BookmarkPlus className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Frequent Stops</span>
+          {frequentLoaded && frequentStops.length > 0 && (
+            <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+              {frequentStops.length}
+            </span>
+          )}
+        </button>
       </div>
+
+      {/* Frequent Stops Picker Popover */}
+      <FrequentStopsPicker
+        frequentStops={frequentStops}
+        isOpen={showFrequentPicker}
+        onClose={() => setShowFrequentPicker(false)}
+        onSelectStop={(stop) => {
+          onAddStop({
+            label: stop.label,
+            address: stop.address,
+            lat: stop.lat,
+            lng: stop.lng,
+            weightKg: stop.weightKg,
+            timeWindow: stop.timeWindow,
+            priority: stop.priority,
+          });
+        }}
+        onAddCurrentStop={() => {}}
+        currentStops={stops}
+        anchorRef={frequentPickerAnchorRef}
+        onRemoveStop={removeFrequentStop}
+      />
 
       {/* Duplicate Stop Warning Banner */}
       {duplicateInfo.groups.length > 0 && (
@@ -757,6 +804,18 @@ export default function StopList({
                     className="flex items-center gap-0.5 shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    {!stop.isDepot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addFrequentStop(stop);
+                        }}
+                        title="Add to Frequent Stops"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                      >
+                        <BookmarkPlus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {!stop.isDepot && (
                       <button
                         type="button"
