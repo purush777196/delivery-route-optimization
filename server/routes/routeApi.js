@@ -11,10 +11,14 @@ import {
 } from '../services/osrmService.js';
 import {
   VALID_STATUSES,
+  createDepot,
+  deleteDepot,
   deleteRoute,
   getRouteById,
+  listDepots,
   listRoutes,
   saveRoute,
+  setDefaultDepot,
   updateStopStatus,
 } from '../db.js';
 
@@ -334,6 +338,79 @@ router.delete('/routes/:id', (req, res) => {
   }
 
   return res.json({ deleted: true, id });
+});
+
+router.get('/depots', (_req, res) => {
+  try {
+    const depots = listDepots();
+    return res.json({ depots });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to load saved depots.', details: err.message });
+  }
+});
+
+router.post('/depots', (req, res) => {
+  try {
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const address = String(body.address || '').trim();
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    const isDefault = Boolean(body.isDefault ?? body.is_default);
+
+    if (!name) {
+      return res.status(400).json({ error: 'Depot name is required.' });
+    }
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      return res.status(400).json({ error: 'Valid numeric lat and lng coordinates are required.' });
+    }
+
+    const depot = createDepot({ name, address, lat, lng, isDefault });
+    return res.status(201).json({ depot });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to save depot.', details: err.message });
+  }
+});
+
+router.patch('/depots/:id/default', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid depot ID.' });
+  }
+
+  try {
+    const depot = setDefaultDepot(id);
+    if (!depot) {
+      return res.status(404).json({ error: 'Depot not found.' });
+    }
+    return res.json({ depot });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to set default depot.', details: err.message });
+  }
+});
+
+router.delete('/depots/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid depot ID.' });
+  }
+
+  try {
+    const deleted = deleteDepot(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Depot not found.' });
+    }
+    return res.json({ deleted: true, id });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to delete depot.', details: err.message });
+  }
 });
 
 export default router;
