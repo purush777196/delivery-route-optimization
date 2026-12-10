@@ -101,7 +101,7 @@ export default function StopList({
   const [markingSkipped, setMarkingSkipped] = useState(false);
   const [markingDelivered, setMarkingDelivered] = useState(false);
   const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
-  const [coordinateCopyFeedback, setCoordinateCopyFeedback] = useState(null);
+  const [copyFeedback, setCopyFeedback] = useState(null);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
   const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
@@ -115,12 +115,12 @@ export default function StopList({
   const [showFrequentPicker, setShowFrequentPicker] = useState(false);
   const containerRef = useRef(null);
   const frequentPickerAnchorRef = useRef(null);
-  const coordinateCopyTimeoutRef = useRef(null);
+  const copyFeedbackTimeoutRef = useRef(null);
 
   useEffect(
     () => () => {
-      if (coordinateCopyTimeoutRef.current) {
-        clearTimeout(coordinateCopyTimeoutRef.current);
+      if (copyFeedbackTimeoutRef.current) {
+        clearTimeout(copyFeedbackTimeoutRef.current);
       }
     },
     []
@@ -397,22 +397,27 @@ export default function StopList({
     downloadStopsCsv(selectedStops, 'selected-stops.csv');
   };
 
-  const handleCopyCoordinates = async (stop) => {
+  const handleCopyText = async (stop, text, kind) => {
     try {
-      await navigator.clipboard.writeText(`${stop.lat}, ${stop.lng}`);
-      setCoordinateCopyFeedback({ stopId: stop.id, status: 'success' });
+      await navigator.clipboard.writeText(text);
+      setCopyFeedback({ stopId: stop.id, kind, status: 'success' });
     } catch {
-      setCoordinateCopyFeedback({ stopId: stop.id, status: 'error' });
+      setCopyFeedback({ stopId: stop.id, kind, status: 'error' });
     }
 
-    if (coordinateCopyTimeoutRef.current) {
-      clearTimeout(coordinateCopyTimeoutRef.current);
+    if (copyFeedbackTimeoutRef.current) {
+      clearTimeout(copyFeedbackTimeoutRef.current);
     }
-    coordinateCopyTimeoutRef.current = setTimeout(
-      () => setCoordinateCopyFeedback(null),
+    copyFeedbackTimeoutRef.current = setTimeout(
+      () => setCopyFeedback(null),
       1800
     );
   };
+
+  const handleCopyCoordinates = (stop) =>
+    handleCopyText(stop, `${stop.lat}, ${stop.lng}`, 'coordinates');
+
+  const handleCopyStopName = (stop) => handleCopyText(stop, stop.label, 'name');
 
   const handleApplySort = () => {
     if (!onApplySort || filters.sortBy === 'current') return;
@@ -856,6 +861,38 @@ export default function StopList({
                       <span className="text-xs font-semibold text-slate-100 truncate">
                         {stop.label}
                       </span>
+                      {!stop.isDepot && typeof stop.label === 'string' && stop.label.trim() && (
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'name' && (
+                            <span
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
+                              className={`text-[10px] ${
+                                copyFeedback.status === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                              }`}
+                            >
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied!'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyStopName(stop);
+                            }}
+                            aria-label={`Copy name for ${stop.label}`}
+                            title="Copy stop name"
+                            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                          >
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'name' &&
+                            copyFeedback.status === 'success' ? (
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
                       {stop.isDepot && (
                         <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
                           Depot
@@ -900,16 +937,16 @@ export default function StopList({
                       </p>
                       {!stop.isDepot && mapsUrl && (
                         <div className="inline-flex shrink-0 items-center gap-1">
-                          {coordinateCopyFeedback?.stopId === stop.id && (
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'coordinates' && (
                             <span
-                              role={coordinateCopyFeedback.status === 'error' ? 'alert' : 'status'}
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
                               className={`text-[10px] ${
-                                coordinateCopyFeedback.status === 'error'
+                                copyFeedback.status === 'error'
                                   ? 'text-rose-300'
                                   : 'text-emerald-300'
                               }`}
                             >
-                              {coordinateCopyFeedback.status === 'error' ? 'Copy failed' : 'Copied'}
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied'}
                             </span>
                           )}
                           <button
@@ -922,8 +959,9 @@ export default function StopList({
                             title="Copy coordinates"
                             className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
                           >
-                            {coordinateCopyFeedback?.stopId === stop.id &&
-                            coordinateCopyFeedback.status === 'success' ? (
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'coordinates' &&
+                            copyFeedback.status === 'success' ? (
                               <Check className="h-3 w-3" aria-hidden="true" />
                             ) : (
                               <Copy className="h-3 w-3" aria-hidden="true" />
