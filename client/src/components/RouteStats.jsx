@@ -24,6 +24,7 @@ import EvRangeCard from './EvRangeCard';
 import LoadingManifestModal from './LoadingManifestModal';
 import WorkloadBalanceCard from './WorkloadBalanceCard';
 import DispatchHandoffModal from './DispatchHandoffModal';
+import RouteSavingsCard from './RouteSavingsCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -33,6 +34,7 @@ import { checkFleetCompatibility } from '../utils/vehicleCompatibility';
 import { estimateEvFleetRange } from '../utils/evRangeEstimator';
 import { buildLoadingManifest } from '../utils/loadingManifest';
 import { analyzeWorkloadBalance } from '../utils/workloadBalance';
+import { calculateOptimizationSavings } from '../utils/routeSavings';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -168,6 +170,12 @@ export default function RouteStats({
     getVehicleProfile
   );
 
+  const savings = calculateOptimizationSavings(
+    optimizedRoute.originalStops || optimizedRoute.stops,
+    optimizedRoute.drivers || [],
+    { avgSpeedKmh: 35, costPerKm: 12 }
+  );
+
   return (
     <div className="space-y-3">
       {/* Capacity Warning Banner */}
@@ -233,6 +241,9 @@ export default function RouteStats({
           <div className="text-[11px] text-emerald-400/90">-{savingsKm} km</div>
         </div>
       </div>
+
+      {/* Route Optimization Savings Card */}
+      <RouteSavingsCard savings={savings} />
 
       {/* Cost & Eco Impact Card */}
       <div className="relative rounded-xl border border-teal-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/40 p-3">
