@@ -17,6 +17,7 @@ import DepotServiceRings from './DepotServiceRings';
 import DriverTerritoryOverlay from './DriverTerritoryOverlay';
 import MapMeasureTool from './MapMeasureTool';
 import RoutePlaybackControl from './RoutePlaybackControl';
+import TrafficDelaySimulator from './TrafficDelaySimulator';
 import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
@@ -412,6 +413,9 @@ export default function MapView({
 
         {/* Route Playback Simulator */}
         <RoutePlaybackControl driverRoutes={driverRoutes} hiddenDriverIds={hiddenDriverIds} />
+
+        {/* Traffic Delay Simulator */}
+        <TrafficDelaySimulator driverRoutes={driverRoutes} hiddenDriverIds={hiddenDriverIds} />
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
