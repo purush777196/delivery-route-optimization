@@ -33,6 +33,7 @@ import RouteScenarioModal from './RouteScenarioModal';
 import LiveDispatchBoardModal from './LiveDispatchBoardModal';
 import CustomerNotifyModal from './CustomerNotifyModal';
 import FailedRecoveryModal from './FailedRecoveryModal';
+import EodReportModal from './EodReportModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -457,6 +458,12 @@ export default function RouteStats({
 
       {/* Failed Delivery Recovery Queue */}
       <FailedRecoveryModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* End-of-Day Dispatch Summary Report */}
+      <EodReportModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
