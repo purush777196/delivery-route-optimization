@@ -226,10 +226,15 @@ export default function StopList({
 
   const handleToggleSelectAll = () => {
     if (allSelected) {
-      setSelectedStopIds([]);
+      const visibleIds = new Set(selectableIds);
+      setSelectedStopIds((prev) => prev.filter((id) => !visibleIds.has(id)));
     } else {
       setSelectedStopIds((prev) => Array.from(new Set([...prev, ...selectableIds])));
     }
+  };
+
+  const handleSelectAllFiltered = () => {
+    setSelectedStopIds((prev) => Array.from(new Set([...prev, ...selectableIds])));
   };
 
   const handleBatchPatch = (patch) => {
@@ -568,6 +573,18 @@ export default function StopList({
           visibleCount={displayedEntries.length}
           totalCount={stops.length}
         />
+      )}
+
+      {selectedStopIds.length === 0 && selectableIds.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleSelectAllFiltered}
+            className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition-colors hover:bg-sky-500/20 cursor-pointer"
+          >
+            Select All Filtered
+          </button>
+        </div>
       )}
 
       {selectedStopIds.length > 0 && (

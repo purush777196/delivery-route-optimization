@@ -54,7 +54,7 @@ export default function BatchActionsBar({
       aria-label="Bulk stop batch actions"
       className="sticky top-0 z-20 rounded-xl border border-sky-500/45 bg-slate-900/95 backdrop-blur-md p-2.5 shadow-xl shadow-slate-950/60 space-y-2"
     >
-      {/* Top Row: Selection Count + Select All/Deselect All + Clear */}
+      {/* Top Row: Selection Count + Filtered Selection + Clear */}
       <div className="flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center rounded-md bg-sky-500/20 border border-sky-500/40 px-2 py-0.5 text-[11px] font-bold text-sky-300">
@@ -69,12 +69,12 @@ export default function BatchActionsBar({
             {allSelected ? (
               <>
                 <Square className="w-3 h-3 text-slate-400" />
-                Deselect All
+                Deselect Filtered
               </>
             ) : (
               <>
                 <CheckSquare className="w-3 h-3 text-sky-400" />
-                Select All
+                Select All Filtered
               </>
             )}
           </button>
