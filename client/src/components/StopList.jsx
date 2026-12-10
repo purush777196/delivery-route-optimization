@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
 import { findDuplicateStops } from '../utils/geoUtils';
+import { downloadStopsCsv } from '../utils/stopCsvExport';
 import CsvImporterModal from './CsvImporterModal';
 import SavedDepotsModal from './SavedDepotsModal';
 import BatchActionsBar from './BatchActionsBar';
@@ -274,6 +275,14 @@ export default function StopList({
           }
     );
     setMarkingDelivered(false);
+  };
+
+  const handleExportSelected = () => {
+    const selectedStops = stops.filter(
+      (stop) => !stop.isDepot && selectedSet.has(stop.id)
+    );
+    if (selectedStops.length === 0) return;
+    downloadStopsCsv(selectedStops, 'selected-stops.csv');
   };
 
   const handleApplySort = () => {
@@ -575,6 +584,7 @@ export default function StopList({
           markingDelivered={markingDelivered}
           bulkStatusNotice={bulkStatusNotice}
           onMarkSelectedDelivered={handleMarkSelectedDelivered}
+          onExportSelected={handleExportSelected}
           onDeleteSelected={handleBatchDelete}
           onClearSelection={() => setSelectedStopIds([])}
         />

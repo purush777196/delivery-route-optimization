@@ -18,10 +18,13 @@ import {
 import FleetUtilizationCard from './FleetUtilizationCard';
 import ShiftComplianceCard from './ShiftComplianceCard';
 import FleetCostCard from './FleetCostCard';
+import DriverBreakCard from './DriverBreakCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
+import { downloadStopsCsv } from '../utils/stopCsvExport';
 import { calculateFleetCostAndEmissions } from '../utils/fleetCostEstimator';
+import { scheduleDriverBreaks } from '../utils/breakScheduler';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -43,6 +46,8 @@ export default function RouteStats({
   const [mileageKmPerL, setMileageKmPerL] = useState(15);
   const [fuelPriceInr, setFuelPriceInr] = useState(105);
   const [serviceMinutesPerStop, setServiceMinutesPerStop] = useState(5);
+  const [workThresholdMin, setWorkThresholdMin] = useState(240); // 4 hours in minutes
+  const [breakDurationMin, setBreakDurationMin] = useState(30);
 
   if (!optimizedRoute) {
     return (
@@ -71,35 +76,8 @@ export default function RouteStats({
   };
 
   const handleExportCsv = () => {
-    const header =
-      'Order,Driver,Role,Label,Address,Latitude,Longitude,Weight (kg),Time Window,Status,Leg Distance (km),Leg ETA (min)\n';
-    const rows = optimizedRoute.stops
-      .map((s, idx) => {
-        const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-        return [
-          idx + 1,
-          s.isDepot ? 'All' : `Driver ${(s.driverIndex ?? 0) + 1}`,
-          s.isDepot ? 'Depot' : 'Stop',
-          escapeCsv(s.label),
-          escapeCsv(s.address),
-          s.lat,
-          s.lng,
-          s.weightKg ?? 0,
-          escapeCsv(s.timeWindow || 'Anytime'),
-          escapeCsv(s.status || 'Pending'),
-          s.legDistanceKm ?? 0,
-          s.legDurationMin ?? 0,
-        ].join(',');
-      })
-      .join('\n');
-
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${(optimizedRoute.name || 'delivery-route').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const filename = `${(optimizedRoute.name || 'delivery-route').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+    downloadStopsCsv(optimizedRoute.stops, filename);
   };
 
   const drivers = optimizedRoute.drivers || [];
@@ -121,6 +99,12 @@ export default function RouteStats({
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     getVehicleProfile
+  );
+
+  const breakSchedules = scheduleDriverBreaks(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    { workThresholdMin, breakDurationMin, serviceMinutesPerStop }
   );
 
   return (
@@ -316,6 +300,15 @@ export default function RouteStats({
         totalCo2Kg={fleetCosts.totalCo2Kg}
         evCo2SavingsKg={fleetCosts.evCo2SavingsKg}
         allElectric={fleetCosts.allElectric}
+      />
+
+      {/* Driver Break Scheduler Card */}
+      <DriverBreakCard
+        breakSchedules={breakSchedules}
+        workThresholdMin={workThresholdMin}
+        breakDurationMin={breakDurationMin}
+        onChangeWorkThreshold={setWorkThresholdMin}
+        onChangeBreakDuration={setBreakDurationMin}
       />
 
       {/* Routing source & Save form */}
