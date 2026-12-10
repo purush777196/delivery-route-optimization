@@ -40,6 +40,7 @@ import DriverLeaderboardModal from './DriverLeaderboardModal';
 import DispatchHistoryModal from './DispatchHistoryModal';
 import OtpVarianceModal from './OtpVarianceModal';
 import ZonePerformanceModal from './ZonePerformanceModal';
+import PriorityAnalyticsModal from './PriorityAnalyticsModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -508,6 +509,12 @@ export default function RouteStats({
       <ZonePerformanceModal
         depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
         driverRoutes={optimizedRoute.drivers || []}
+      />
+
+      {/* Priority & Express Tier Fulfillment Analytics */}
+      <PriorityAnalyticsModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
       />
 
       {/* Routing source & Save form */}
