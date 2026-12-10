@@ -23,6 +23,8 @@ import DraftRecoveryBanner from './components/DraftRecoveryBanner';
 import useStopHistory from './hooks/useStopHistory';
 import useDraftRecovery from './hooks/useDraftRecovery';
 import { mergeDuplicateStops } from './utils/geoUtils';
+import { validateRouteStops } from './utils/stopValidator';
+import PreFlightCheckCard from './components/PreFlightCheckCard';
 import {
   deleteDepot as apiDeleteDepot,
   deleteRoute,
@@ -1065,6 +1067,12 @@ export default function App() {
     ? optimizedRoute.capacityWarning
     : totalPendingWeight > fleetCapacityLimit;
 
+  // Pre-flight stop validation
+  const preflight = useMemo(
+    () => validateRouteStops(stops, { numDrivers, maxCapacityKg }),
+    [stops, numDrivers, maxCapacityKg]
+  );
+
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col lg:flex-row bg-slate-950 text-slate-100">
       {/* Left Control Sidebar */}
@@ -1311,6 +1319,12 @@ export default function App() {
                   {optimizeBy === 'duration' ? 'Goal: Fastest ETA' : 'Goal: Shortest Km'}
                 </button>
               </div>
+
+              <PreFlightCheckCard
+                errors={preflight.errors}
+                warnings={preflight.warnings}
+                summary={preflight.summary}
+              />
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
