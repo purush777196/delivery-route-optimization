@@ -9,9 +9,10 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
-import { Crosshair, Eye, EyeOff, MapPinPlus } from 'lucide-react';
+import { Crosshair, Eye, EyeOff, MapPinPlus, Users } from 'lucide-react';
 import MapLayerSwitcher from './MapLayerSwitcher';
 import MapFocusControls from './MapFocusControls';
+import MapDriverFilter from './MapDriverFilter';
 import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
@@ -160,6 +161,7 @@ export default function MapView({
   const [tileLayerId, setTileLayerId] = useState(() => getDefaultTileLayer().id);
   const [showOriginal, setShowOriginal] = useState(false);
   const [fitNonce, setFitNonce] = useState(0);
+  const [hiddenDriverIds, setHiddenDriverIds] = useState(new Set());
 
   const activeStops = optimizedRoute?.stops || stops;
 
@@ -179,6 +181,30 @@ export default function MapView({
     }
     return [];
   }, [optimizedRoute]);
+
+  // Reset hidden drivers when driver routes change
+  useEffect(() => {
+    setHiddenDriverIds(new Set());
+  }, [driverRoutes]);
+
+  const toggleDriver = (driverIndex) => {
+    setHiddenDriverIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(driverIndex)) {
+        next.delete(driverIndex);
+      } else {
+        next.add(driverIndex);
+      }
+      return next;
+    });
+  };
+
+  const showAllDrivers = () => {
+    setHiddenDriverIds(new Set());
+  };
+
+  const visibleDriverRoutes = driverRoutes.filter((d) => !hiddenDriverIds.has(d.driverIndex));
+  const visibleDriverIndices = new Set(visibleDriverRoutes.map((d) => d.driverIndex));
 
   const combinedGeometry = useMemo(
     () => driverRoutes.flatMap((d) => d.geometry || []),
@@ -234,7 +260,7 @@ export default function MapView({
         )}
 
         {/* Driver OSRM road-following polylines */}
-        {driverRoutes.map((driver) => {
+        {visibleDriverRoutes.map((driver) => {
           if (!driver.geometry || driver.geometry.length < 2) return null;
           const isFocusedDriver =
             !driverMode || driver.driverIndex === selectedDriverIndex;
@@ -273,6 +299,9 @@ export default function MapView({
         {/* Stop Markers */}
         {activeStops.map((stop, idx) => {
           const driverIdx = stop.driverIndex ?? 0;
+          // Hide stops for hidden drivers (but always show depot)
+          if (!stop.isDepot && !visibleDriverIndices.has(driverIdx)) return null;
+
           const driverColor =
             driverRoutes.length > 1 && !stop.isDepot
               ? DRIVER_COLORS[driverIdx % DRIVER_COLORS.length]
@@ -359,6 +388,14 @@ export default function MapView({
 
         {/* Quick-Focus Controls */}
         <MapFocusControls stops={activeStops} driverRoutes={driverRoutes} />
+
+        {/* Driver Visibility Filter */}
+        <MapDriverFilter
+          driverRoutes={driverRoutes}
+          hiddenDriverIds={hiddenDriverIds}
+          onToggleDriver={toggleDriver}
+          onShowAll={showAllDrivers}
+        />
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
