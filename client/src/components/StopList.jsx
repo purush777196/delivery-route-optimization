@@ -23,6 +23,12 @@ import { geocodeAddress } from '../services/api';
 import { findDuplicateStops } from '../utils/geoUtils';
 import CsvImporterModal from './CsvImporterModal';
 import SavedDepotsModal from './SavedDepotsModal';
+import BatchActionsBar from './BatchActionsBar';
+import StopFilterBar, {
+  DEFAULT_FILTER_STATE,
+  filterAndSortStops,
+  sortAllStopsPreservingDepot,
+} from './StopFilterBar';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -53,6 +59,9 @@ export default function StopList({
   onLoadDemo,
   onClearStops,
   onImportCsv,
+  onApplySort,
+  onBatchUpdateStops,
+  onBatchRemoveStops,
   onMergeDuplicates,
   savedDepots = [],
   depotsLoading = false,
@@ -63,6 +72,8 @@ export default function StopList({
   onDeleteDepot,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [filters, setFilters] = useState(DEFAULT_FILTER_STATE);
+  const [selectedStopIds, setSelectedStopIds] = useState([]);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
   const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
@@ -134,6 +145,68 @@ export default function StopList({
     setQuery('');
     setSuggestions([]);
     setOpenDropdown(false);
+  };
+
+  useEffect(() => {
+    setSelectedStopIds((prev) => {
+      if (prev.length === 0) return prev;
+      const validIds = new Set(stops.filter((s) => !s.isDepot).map((s) => s.id));
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [stops]);
+
+  const displayedEntries = useMemo(
+    () => filterAndSortStops(stops, filters),
+    [stops, filters]
+  );
+
+  const selectedSet = useMemo(() => new Set(selectedStopIds), [selectedStopIds]);
+  const selectableIds = useMemo(
+    () => displayedEntries.filter((e) => !e.stop.isDepot).map((e) => e.stop.id),
+    [displayedEntries]
+  );
+  const allSelected =
+    selectableIds.length > 0 && selectableIds.every((id) => selectedSet.has(id));
+
+  const toggleStopSelection = (id) => {
+    setSelectedStopIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedStopIds([]);
+    } else {
+      setSelectedStopIds((prev) => Array.from(new Set([...prev, ...selectableIds])));
+    }
+  };
+
+  const handleBatchPatch = (patch) => {
+    if (selectedStopIds.length === 0) return;
+    if (onBatchUpdateStops) {
+      onBatchUpdateStops(selectedStopIds, patch);
+    } else {
+      selectedStopIds.forEach((id) => onUpdateStop(id, patch));
+    }
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedStopIds.length === 0) return;
+    if (onBatchRemoveStops) {
+      onBatchRemoveStops(selectedStopIds);
+    } else {
+      selectedStopIds.forEach((id) => onRemoveStop(id));
+    }
+    setSelectedStopIds([]);
+  };
+
+  const handleApplySort = () => {
+    if (!onApplySort || filters.sortBy === 'current') return;
+    const sorted = sortAllStopsPreservingDepot(stops, filters.sortBy);
+    onApplySort(sorted);
+    setFilters((prev) => ({ ...prev, sortBy: 'current' }));
   };
 
   const handleDragStart = (e, idx) => {
@@ -362,6 +435,32 @@ export default function StopList({
         </div>
       </div>
 
+      {stops.length > 0 && (
+        <StopFilterBar
+          filters={filters}
+          onChangeFilters={setFilters}
+          onResetFilters={() => setFilters(DEFAULT_FILTER_STATE)}
+          onApplySort={onApplySort ? handleApplySort : undefined}
+          visibleCount={displayedEntries.length}
+          totalCount={stops.length}
+        />
+      )}
+
+      {selectedStopIds.length > 0 && (
+        <BatchActionsBar
+          selectedCount={selectedStopIds.length}
+          totalSelectableCount={selectableIds.length}
+          allSelected={allSelected}
+          onToggleSelectAll={handleToggleSelectAll}
+          onMarkPriority={() => handleBatchPatch({ priority: 'high' })}
+          onRemovePriority={() => handleBatchPatch({ priority: 'normal' })}
+          onSetTimeWindow={(timeWindow) => handleBatchPatch({ timeWindow })}
+          onSetWeight={(weightKg) => handleBatchPatch({ weightKg })}
+          onDeleteSelected={handleBatchDelete}
+          onClearSelection={() => setSelectedStopIds([])}
+        />
+      )}
+
       {/* Stop Cards */}
       {stops.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center">
@@ -371,15 +470,28 @@ export default function StopList({
             Search an address above, click anywhere on the map, or load the 8-stop demo.
           </p>
         </div>
+      ) : displayedEntries.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-5 text-center">
+          <p className="text-xs font-medium text-slate-300">No stops match the active filters</p>
+          <button
+            type="button"
+            onClick={() => setFilters(DEFAULT_FILTER_STATE)}
+            className="mt-2 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1 text-[11px] font-semibold text-sky-300 cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
       ) : (
         <div className="space-y-2">
-          {stops.map((stop, idx) => {
+          {displayedEntries.map(({ stop, originalIndex: idx }) => {
             const driverIdx = stop.driverIndex ?? 0;
             const driverColorClass =
               DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
+            const isSelected = !stop.isDepot && selectedSet.has(stop.id);
             const isDuplicate = !stop.isDepot && duplicateInfo.duplicateIndices.has(idx);
             const dupReason = duplicateInfo.reasonsByIndex.get(idx);
-            const isDraggable = !stop.isDepot && idx > 0;
+            const isDraggable =
+              !stop.isDepot && idx > 0 && filters.sortBy === 'current';
             const isDragging = draggedIdx === idx;
             const isDropTarget =
               dragOverIdx === idx &&
@@ -407,13 +519,14 @@ export default function StopList({
                       }`
                     : isDragging
                     ? 'border-blue-500/50 bg-slate-900/50 opacity-50'
+                    : isSelected
+                    ? 'border-sky-500/60 bg-sky-500/10 hover:border-sky-400'
                     : isDuplicate
                     ? 'border-amber-500/60 bg-amber-500/5 hover:border-amber-400 hover:bg-amber-500/10'
                     : 'border-slate-800 bg-slate-900/80 hover:border-slate-700 hover:bg-slate-900'
                 }`}
               >
-                <div className="flex items-start gap-2">
-                  {/* Drag Handle (Delivery stops only; Depot stays pinned at 0) */}
+                <div className="flex items-start gap-2.5">
                   {isDraggable ? (
                     <button
                       type="button"
@@ -436,7 +549,16 @@ export default function StopList({
                   ) : (
                     <span className="w-5 shrink-0" aria-hidden="true" />
                   )}
-
+                  {!stop.isDepot && (
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleStopSelection(stop.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Select ${stop.label}`}
+                      className="mt-2 h-3.5 w-3.5 shrink-0 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500 cursor-pointer"
+                    />
+                  )}
                   {/* Sequence Badge */}
                   <div
                     className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold mt-0.5 ${
@@ -635,7 +757,12 @@ export default function StopList({
                     <button
                       type="button"
                       onClick={() => onMoveStop(idx, -1)}
-                      disabled={stop.isDepot || idx === 0 || Boolean(stops[idx - 1]?.isDepot)}
+                      disabled={
+                        filters.sortBy !== 'current' ||
+                        stop.isDepot ||
+                        idx === 0 ||
+                        Boolean(stops[idx - 1]?.isDepot)
+                      }
                       title="Move up"
                       aria-label={`Move ${stop.label} up`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
@@ -645,7 +772,11 @@ export default function StopList({
                     <button
                       type="button"
                       onClick={() => onMoveStop(idx, 1)}
-                      disabled={idx === stops.length - 1 || stop.isDepot}
+                      disabled={
+                        filters.sortBy !== 'current' ||
+                        idx === stops.length - 1 ||
+                        stop.isDepot
+                      }
                       title="Move down"
                       aria-label={`Move ${stop.label} down`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"

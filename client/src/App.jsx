@@ -447,6 +447,32 @@ export default function App() {
     });
   };
 
+  const handleBatchUpdateStops = (ids, patch) => {
+    const idSet = new Set(ids);
+    invalidateOptimization();
+    setStops((prev) => {
+      const next = prev.map((s) =>
+        !s.isDepot && idSet.has(s.id)
+          ? { ...s, ...patch, legDistanceKm: 0, legDurationMin: 0 }
+          : s
+      );
+      setOriginalStopsSnapshot(next);
+      return next;
+    });
+  };
+
+  const handleBatchRemoveStops = (ids) => {
+    const idSet = new Set(ids);
+    invalidateOptimization();
+    setStops((prev) => {
+      const filtered = prev
+        .filter((s) => s.isDepot || !idSet.has(s.id))
+        .map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 }));
+      setOriginalStopsSnapshot(filtered);
+      return filtered;
+    });
+  };
+
   const handleMapClick = async (lat, lng) => {
     const tempId = makeId();
     const fallbackLabel = `Map Pin (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
@@ -669,6 +695,12 @@ export default function App() {
     setOrderChanged(false);
     setStops([]);
     setOriginalStopsSnapshot([]);
+  };
+
+  const handleApplySort = (sortedStops) => {
+    invalidateOptimization();
+    setStops(sortedStops);
+    setOriginalStopsSnapshot(sortedStops);
   };
 
   const handleImportJsonRoute = ({ stops: importedStops, settings: importedSettings }) => {
@@ -1211,6 +1243,9 @@ export default function App() {
               onLoadDemo={handleLoadDemo}
               onClearStops={handleClearStops}
               onImportCsv={handleImportCsv}
+              onApplySort={handleApplySort}
+              onBatchUpdateStops={handleBatchUpdateStops}
+              onBatchRemoveStops={handleBatchRemoveStops}
               onMergeDuplicates={handleMergeDuplicates}
               savedDepots={savedDepots}
               depotsLoading={depotsLoading}
