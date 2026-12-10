@@ -447,6 +447,32 @@ export default function App() {
     });
   };
 
+  const handleBatchUpdateStops = (ids, patch) => {
+    const idSet = new Set(ids);
+    invalidateOptimization();
+    setStops((prev) => {
+      const next = prev.map((s) =>
+        !s.isDepot && idSet.has(s.id)
+          ? { ...s, ...patch, legDistanceKm: 0, legDurationMin: 0 }
+          : s
+      );
+      setOriginalStopsSnapshot(next);
+      return next;
+    });
+  };
+
+  const handleBatchRemoveStops = (ids) => {
+    const idSet = new Set(ids);
+    invalidateOptimization();
+    setStops((prev) => {
+      const filtered = prev
+        .filter((s) => s.isDepot || !idSet.has(s.id))
+        .map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 }));
+      setOriginalStopsSnapshot(filtered);
+      return filtered;
+    });
+  };
+
   const handleMapClick = async (lat, lng) => {
     const tempId = makeId();
     const fallbackLabel = `Map Pin (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
@@ -576,15 +602,6 @@ export default function App() {
     [handleReorderStop]
   );
 
-  const handleApplySort = (sortedStops) => {
-    if (optimizedRoute) {
-      setOrderChanged(true);
-    }
-    invalidateOptimization();
-    setStops(sortedStops);
-    setOriginalStopsSnapshot(sortedStops);
-  };
-
   const handleSelectSavedDepot = useCallback(
     (depot) => {
       if (!depot) return;
@@ -678,6 +695,15 @@ export default function App() {
     setOrderChanged(false);
     setStops([]);
     setOriginalStopsSnapshot([]);
+  };
+
+  const handleApplySort = (sortedStops) => {
+    if (optimizedRoute) {
+      setOrderChanged(true);
+    }
+    invalidateOptimization();
+    setStops(sortedStops);
+    setOriginalStopsSnapshot(sortedStops);
   };
 
   const handleImportJsonRoute = ({ stops: importedStops, settings: importedSettings }) => {
@@ -988,7 +1014,7 @@ export default function App() {
       {/* Left Control Sidebar */}
       <aside className="w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
         {/* Brand Header */}
-        <header className="px-4 py-3 border-b border-slate-800/90 flex items-center justify-between gap-2 bg-slate-900/40">
+        <header className="px-4 py-3 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2 bg-slate-900/40">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
               <Truck className="w-5 h-5 text-slate-950" />
@@ -1003,12 +1029,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <JsonBackupButtons
-              stops={stops}
-              settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg }}
-              onImportRoute={handleImportJsonRoute}
-            />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <JsonBackupButtons stops={stops} settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg }} onImportRoute={handleImportJsonRoute} />
             <button
               type="button"
               onClick={handleToggleDriverMode}
@@ -1225,6 +1247,8 @@ export default function App() {
               onClearStops={handleClearStops}
               onImportCsv={handleImportCsv}
               onApplySort={handleApplySort}
+              onBatchUpdateStops={handleBatchUpdateStops}
+              onBatchRemoveStops={handleBatchRemoveStops}
               onMergeDuplicates={handleMergeDuplicates}
               savedDepots={savedDepots}
               depotsLoading={depotsLoading}
