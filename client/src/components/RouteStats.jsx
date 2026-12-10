@@ -45,6 +45,7 @@ import DriverPayoutModal from './DriverPayoutModal';
 import CodLedgerModal from './CodLedgerModal';
 import OperationsCommandModal from './OperationsCommandModal';
 import SavedDispatchRunsModal from './SavedDispatchRunsModal';
+import PodDbSyncModal from './PodDbSyncModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -518,6 +519,12 @@ export default function RouteStats({
       <SavedDispatchRunsModal
         driverRoutes={optimizedRoute.drivers || []}
         depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* POD Cloud Sync & Audit Modal (SQLite-backed) */}
+      <PodDbSyncModal
+        driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
 
