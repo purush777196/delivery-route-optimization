@@ -35,6 +35,8 @@ import CustomerNotifyModal from './CustomerNotifyModal';
 import FailedRecoveryModal from './FailedRecoveryModal';
 import EodReportModal from './EodReportModal';
 import UnitEconomicsModal from './UnitEconomicsModal';
+import HourlyWorkloadCard from './HourlyWorkloadCard';
+import DriverLeaderboardModal from './DriverLeaderboardModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -445,6 +447,18 @@ export default function RouteStats({
 
       {/* Cost-Per-Stop & Unit Economics Breakdown */}
       <UnitEconomicsModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Hourly Delivery Workload & Peak-Hour Distribution */}
+      <HourlyWorkloadCard
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Driver Performance Leaderboard & Efficiency Scorecard */}
+      <DriverLeaderboardModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
