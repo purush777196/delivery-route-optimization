@@ -41,6 +41,16 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_route_stops_route_id ON route_stops(route_id, stop_order);
+
+  CREATE TABLE IF NOT EXISTS saved_depots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    address TEXT,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    is_default INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 
 function safeAddColumn(table, columnDef) {
@@ -383,6 +393,82 @@ export function updateStopStatus(stopId, status) {
 
 export function deleteRoute(id) {
   const info = db.prepare('DELETE FROM routes WHERE id = ?').run(id);
+  return info.changes > 0;
+}
+
+function mapDepotRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    address: row.address || '',
+    lat: row.lat,
+    lng: row.lng,
+    isDefault: Boolean(row.is_default),
+    createdAt: row.created_at,
+  };
+}
+
+export function listDepots() {
+  const rows = db.prepare(`
+    SELECT id, name, address, lat, lng, is_default, created_at
+    FROM saved_depots
+    ORDER BY is_default DESC, id DESC
+  `).all();
+  return rows.map(mapDepotRow);
+}
+
+const createDepotTransaction = db.transaction(({ name, address, lat, lng, isDefault }) => {
+  if (isDefault) {
+    db.prepare('UPDATE saved_depots SET is_default = 0').run();
+  }
+
+  const info = db.prepare(`
+    INSERT INTO saved_depots (name, address, lat, lng, is_default)
+    VALUES (@name, @address, @lat, @lng, @isDefault)
+  `).run({
+    name,
+    address: address || '',
+    lat,
+    lng,
+    isDefault: isDefault ? 1 : 0,
+  });
+
+  const created = db.prepare(`
+    SELECT id, name, address, lat, lng, is_default, created_at
+    FROM saved_depots
+    WHERE id = ?
+  `).get(Number(info.lastInsertRowid));
+
+  return mapDepotRow(created);
+});
+
+export function createDepot(depotData) {
+  return createDepotTransaction(depotData);
+}
+
+const setDefaultDepotTransaction = db.transaction((id) => {
+  const existing = db.prepare('SELECT id FROM saved_depots WHERE id = ?').get(id);
+  if (!existing) return null;
+
+  db.prepare('UPDATE saved_depots SET is_default = 0').run();
+  db.prepare('UPDATE saved_depots SET is_default = 1 WHERE id = ?').run(id);
+
+  const updated = db.prepare(`
+    SELECT id, name, address, lat, lng, is_default, created_at
+    FROM saved_depots
+    WHERE id = ?
+  `).get(id);
+
+  return mapDepotRow(updated);
+});
+
+export function setDefaultDepot(id) {
+  return setDefaultDepotTransaction(id);
+}
+
+export function deleteDepot(id) {
+  const info = db.prepare('DELETE FROM saved_depots WHERE id = ?').run(id);
   return info.changes > 0;
 }
 
