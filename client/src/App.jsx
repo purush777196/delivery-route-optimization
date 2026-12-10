@@ -3,6 +3,8 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowUp,
+  Check,
+  Copy,
   History,
   Loader2,
   Navigation,
@@ -284,6 +286,8 @@ export default function App() {
   const planningScrollRef = useRef(null);
   const [originalStopsSnapshot, setOriginalStopsSnapshot] = useState(DEMO_STOPS);
   const [optimizedRoute, setOptimizedRoute] = useState(null);
+  const [routeDistanceCopyStatus, setRouteDistanceCopyStatus] = useState(null);
+  const routeDistanceCopyTimeoutRef = useRef(null);
   const [focusedStop, setFocusedStop] = useState(null);
 
   const [roundTrip, setRoundTrip] = useState(true);
@@ -311,6 +315,15 @@ export default function App() {
   useEffect(() => {
     stopsRef.current = stops;
   }, [stops]);
+
+  useEffect(
+    () => () => {
+      if (routeDistanceCopyTimeoutRef.current) {
+        clearTimeout(routeDistanceCopyTimeoutRef.current);
+      }
+    },
+    []
+  );
 
   // Phase 5 Driver Mode & Live Truck Simulation State
   const [driverMode, setDriverMode] = useState(false);
@@ -1208,6 +1221,27 @@ export default function App() {
   const totalRouteDistanceKm = Number(optimizedRoute?.totalDistanceKm);
   const hasRouteDistance = Number.isFinite(totalRouteDistanceKm);
   const optimizationMethod = optimizedRoute?.optimizationMethod || 'Not available';
+  const formattedTotalRouteDistance = hasRouteDistance
+    ? `${totalRouteDistanceKm.toFixed(1)} km`
+    : null;
+
+  const handleCopyRouteDistance = async () => {
+    if (!formattedTotalRouteDistance) return;
+    try {
+      await navigator.clipboard.writeText(formattedTotalRouteDistance);
+      setRouteDistanceCopyStatus('success');
+    } catch {
+      setRouteDistanceCopyStatus('error');
+    }
+
+    if (routeDistanceCopyTimeoutRef.current) {
+      clearTimeout(routeDistanceCopyTimeoutRef.current);
+    }
+    routeDistanceCopyTimeoutRef.current = setTimeout(
+      () => setRouteDistanceCopyStatus(null),
+      1800
+    );
+  };
   const optimizedDriverStops = optimizedRoute?.drivers?.length
     ? optimizedRoute.drivers.map((driver) => driver.stops || [])
     : optimizedRoute?.stops
@@ -1373,9 +1407,38 @@ export default function App() {
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <span className="text-sm font-medium text-slate-300">Total Route Distance</span>
-            <span className="text-2xl font-bold tracking-tight text-slate-100">
-              {hasRouteDistance ? `${totalRouteDistanceKm.toFixed(1)} km` : '—'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-2xl font-bold tracking-tight text-slate-100">
+                {formattedTotalRouteDistance || '—'}
+              </span>
+              {formattedTotalRouteDistance && (
+                <>
+                  {routeDistanceCopyStatus && (
+                    <span
+                      role={routeDistanceCopyStatus === 'error' ? 'alert' : 'status'}
+                      className={`text-[10px] ${
+                        routeDistanceCopyStatus === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                      }`}
+                    >
+                      {routeDistanceCopyStatus === 'error' ? 'Copy failed' : 'Copied!'}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCopyRouteDistance}
+                    aria-label="Copy total route distance"
+                    title="Copy total route distance"
+                    className="rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                  >
+                    {routeDistanceCopyStatus === 'success' ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <span className="text-sm font-medium text-slate-300">Optimization Method</span>
