@@ -15,6 +15,9 @@ import {
   Sparkles,
   TrendingDown,
 } from 'lucide-react';
+import FleetUtilizationCard from './FleetUtilizationCard';
+import { calculateFleetUtilization } from '../utils/fleetUtilization';
+import { getVehicleProfile } from '../utils/vehicleProfiles';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -96,6 +99,12 @@ export default function RouteStats({
 
   const drivers = optimizedRoute.drivers || [];
   const overloadedDrivers = drivers.filter((d) => d.capacityWarning);
+
+  const fleetUtilization = calculateFleetUtilization(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    getVehicleProfile
+  );
 
   return (
     <div className="space-y-3">
@@ -265,6 +274,15 @@ export default function RouteStats({
           ))}
         </div>
       )}
+
+      {/* Fleet Load Utilization Card */}
+      <FleetUtilizationCard
+        driverUtilization={fleetUtilization.driverUtilization}
+        totalFleetWeightKg={fleetUtilization.totalFleetWeightKg}
+        totalFleetCapacityKg={fleetUtilization.totalFleetCapacityKg}
+        overallUtilizationPct={fleetUtilization.overallUtilizationPct}
+        overloadedCount={fleetUtilization.overloadedCount}
+      />
 
       {/* Routing source & Save form */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
