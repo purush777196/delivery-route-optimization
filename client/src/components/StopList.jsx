@@ -69,6 +69,7 @@ export default function StopList({
   onApplySort,
   onBatchUpdateStops,
   onBatchRemoveStops,
+  onDuplicateStops,
   onUpdateStopStatus,
   onMergeDuplicates,
   savedDepots = [],
@@ -271,6 +272,13 @@ export default function StopList({
       selectedStopIds.forEach((id) => onRemoveStop(id));
     }
     setSelectedStopIds([]);
+  };
+
+  const handleDuplicateSelectedStops = () => {
+    const selectedDeliveryStops = stops.filter(
+      (stop) => !stop.isDepot && selectedSet.has(stop.id)
+    );
+    if (selectedDeliveryStops.length > 0) onDuplicateStops(selectedDeliveryStops);
   };
 
   const handleResetSelectedToPending = async () => {
@@ -694,6 +702,7 @@ export default function StopList({
           eligibleDeliveredCount={eligibleSelectedStops.length}
           markingDelivered={markingDelivered}
           onMarkSelectedDelivered={handleMarkSelectedDelivered}
+          onDuplicateSelected={handleDuplicateSelectedStops}
           onExportSelected={handleExportSelected}
           onDeleteSelected={handleBatchDelete}
           onClearSelection={() => setSelectedStopIds([])}

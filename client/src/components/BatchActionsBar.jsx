@@ -3,6 +3,7 @@ import {
   Check,
   CheckSquare,
   Clock,
+  Copy,
   Download,
   Flame,
   RotateCcw,
@@ -35,6 +36,7 @@ export default function BatchActionsBar({
   eligibleSkippedCount,
   markingSkipped,
   onMarkSelectedSkipped,
+  onDuplicateSelected,
   onExportSelected,
   eligibleDeliveredCount,
   markingDelivered,
@@ -193,6 +195,15 @@ export default function BatchActionsBar({
         >
           <Check className="w-3 h-3" aria-hidden="true" />
           {markingDelivered ? 'Updating…' : 'Mark as Delivered'}
+        </button>
+
+        <button
+          type="button"
+          onClick={onDuplicateSelected}
+          className="inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[11px] font-semibold text-violet-300 transition-colors hover:bg-violet-500/20 cursor-pointer"
+        >
+          <Copy className="w-3 h-3" aria-hidden="true" />
+          Duplicate Selected
         </button>
 
         <button

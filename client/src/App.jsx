@@ -150,6 +150,37 @@ function makeId() {
   return `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function buildDeliveryStop(stopInput, isDepot = false) {
+  const fields = { ...stopInput };
+  [
+    'id',
+    'dbId',
+    'driverIndex',
+    'stopOrder',
+    'isDepot',
+    'status',
+    'legDistanceKm',
+    'legDurationMin',
+  ].forEach((key) => delete fields[key]);
+
+  return {
+    ...fields,
+    id: makeId(),
+    label: String(stopInput.label || ''),
+    address: String(stopInput.address || ''),
+    lat: Number(stopInput.lat),
+    lng: Number(stopInput.lng),
+    isDepot,
+    weightKg: isDepot ? 0 : Number(stopInput.weightKg) || 2.0,
+    timeWindow: stopInput.timeWindow || 'Anytime',
+    status: 'Pending',
+    priority: stopInput.priority || 'normal',
+    legDistanceKm: 0,
+    legDurationMin: 0,
+    ...(Array.isArray(fields.tags) ? { tags: [...fields.tags] } : {}),
+  };
+}
+
 function buildDepotStop(depot) {
   return {
     id: makeId(),
@@ -487,21 +518,28 @@ export default function App() {
       const isFirst = prev.length === 0;
       const next = [
         ...prev.map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 })),
-        {
-          id: makeId(),
-          label: stopInput.label,
-          address: stopInput.address || '',
-          lat: Number(stopInput.lat),
-          lng: Number(stopInput.lng),
-          isDepot: isFirst,
-          weightKg: isFirst ? 0 : 2.0,
-          timeWindow: 'Anytime',
-          status: 'Pending',
-          priority: 'normal',
-          legDistanceKm: 0,
-          legDurationMin: 0,
-        },
+        buildDeliveryStop(stopInput, isFirst),
       ];
+      setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
+      return next;
+    });
+  };
+
+  const handleDuplicateStops = (sourceStops) => {
+    const deliveryStops = sourceStops.filter((stop) => !stop.isDepot);
+    if (deliveryStops.length === 0) return;
+
+    invalidateOptimization();
+    setStops((prev) => {
+      const ids = new Set(prev.map((stop) => stop.id));
+      const duplicates = deliveryStops.map((stop) => {
+        const duplicate = buildDeliveryStop(stop);
+        while (ids.has(duplicate.id)) duplicate.id = makeId();
+        ids.add(duplicate.id);
+        return duplicate;
+      });
+      const next = [...prev, ...duplicates];
       setOriginalStopsSnapshot(next);
       pushSnapshot(next);
       return next;
@@ -1503,6 +1541,7 @@ export default function App() {
               onApplySort={handleApplySort}
               onBatchUpdateStops={handleBatchUpdateStops}
               onBatchRemoveStops={handleBatchRemoveStops}
+              onDuplicateStops={handleDuplicateStops}
               onMergeDuplicates={handleMergeDuplicates}
               savedDepots={savedDepots}
               depotsLoading={depotsLoading}
