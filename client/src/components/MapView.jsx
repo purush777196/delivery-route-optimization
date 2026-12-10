@@ -157,6 +157,7 @@ export default function MapView({
   stops,
   originalStops,
   optimizedRoute,
+  roundTrip = true,
   focusedStop,
   pinMode,
   driverMode,
@@ -197,13 +198,15 @@ export default function MapView({
   );
 
   const originalPolyline = useMemo(() => {
-    if (!originalStops || originalStops.length < 2) return [];
-    const pts = originalStops.map((s) => [Number(s.lat), Number(s.lng)]);
-    if (optimizedRoute?.roundTrip && pts.length > 1) {
+    const baselineStops = optimizedRoute ? originalStops : stops;
+    if (!baselineStops || baselineStops.length < 2) return [];
+    const pts = baselineStops.map((s) => [Number(s.lat), Number(s.lng)]);
+    const isRoundTrip = optimizedRoute ? optimizedRoute.roundTrip : roundTrip;
+    if (isRoundTrip && pts.length > 1) {
       pts.push(pts[0]);
     }
     return pts;
-  }, [originalStops, optimizedRoute?.roundTrip]);
+  }, [optimizedRoute, originalStops, roundTrip, stops]);
 
   const tile = TILE_LAYERS[tileKey];
 
@@ -230,9 +233,9 @@ export default function MapView({
           <Polyline
             positions={originalPolyline}
             pathOptions={{
-              color: '#f43f5e',
+              color: '#64748b',
               weight: 3,
-              opacity: 0.75,
+              opacity: 0.85,
               dashArray: '7, 8',
             }}
           />
@@ -380,18 +383,19 @@ export default function MapView({
           </button>
         )}
 
-        {optimizedRoute && originalPolyline.length > 1 && (
+        {originalPolyline.length > 1 && (
           <button
             type="button"
             onClick={() => setShowOriginal((prev) => !prev)}
+            aria-pressed={showOriginal}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md border transition-all cursor-pointer ${
               showOriginal
-                ? 'bg-rose-500/90 text-white border-rose-400'
+                ? 'bg-slate-600 text-white border-slate-400'
                 : 'bg-slate-900/90 text-slate-200 border-slate-700/80 hover:bg-slate-800'
             }`}
           >
             {showOriginal ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-            Compare Original
+            Show Unoptimized Path
           </button>
         )}
 
@@ -434,8 +438,8 @@ export default function MapView({
         </span>
         {showOriginal && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 border-t-2 border-dashed border-rose-400 inline-block" />
-            Original Order
+            <span className="w-4 border-t-2 border-dashed border-slate-400 inline-block" />
+            Unoptimized Path
           </span>
         )}
       </div>

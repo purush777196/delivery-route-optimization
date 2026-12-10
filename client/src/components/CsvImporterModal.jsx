@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { Fragment, useState, useMemo, useCallback } from 'react';
 import {
   Download,
   Upload,
@@ -6,9 +6,11 @@ import {
   X,
   CheckCircle,
   AlertCircle,
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { getDistanceMeters, normalizeStopLabel } from '../utils/geoUtils';
 
 const REQUIRED_HEADERS = ['label', 'lat', 'lng'];
 const OPTIONAL_HEADERS = ['priority', 'weight_kg', 'time_window'];
@@ -113,6 +115,8 @@ function normalizeRow(row, index) {
 
   const timeWindow = TIME_WINDOWS.includes(row.time_window) ? row.time_window : 'Anytime';
 
+  const notes = String(row.delivery_notes ?? row.notes ?? '').trim();
+
   return {
     label: row.label.trim(),
     lat: Number(row.lat),
@@ -121,16 +125,18 @@ function normalizeRow(row, index) {
     weightKg,
     timeWindow,
     address: `${Number(row.lat).toFixed(4)}, ${Number(row.lng).toFixed(4)}`,
+    ...(notes ? { deliveryNotes: notes } : {}),
   };
 }
 
-export default function CsvImporterModal({ isOpen, onClose, onImport }) {
+export default function CsvImporterModal({ isOpen, onClose, onImport, existingStops = [] }) {
   const [inputMethod, setInputMethod] = useState('file');
   const [csvText, setCsvText] = useState('');
   const [fileName, setFileName] = useState('');
   const [parsedData, setParsedData] = useState(null);
   const [validationResults, setValidationResults] = useState([]);
   const [expandedRows, setExpandedRows] = useState(new Set());
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
 
   const handleFileChange = useCallback((e) => {
     const file = e.target.files[0];
@@ -192,19 +198,72 @@ export default function CsvImporterModal({ isOpen, onClose, onImport }) {
     URL.revokeObjectURL(link.href);
   }, []);
 
-  const validStops = useMemo(() =>
-    validationResults.filter(r => r.validation.isValid && r.normalized).map(r => r.normalized),
-    [validationResults]
+  const annotatedResults = useMemo(() => {
+    const seenCsvRows = [];
+
+    return validationResults.map((result) => {
+      if (!result.validation.isValid || !result.normalized) {
+        return { ...result, duplicateType: null, duplicateReason: '' };
+      }
+
+      const cand = result.normalized;
+      const candLabel = normalizeStopLabel(cand.label);
+
+      const matchesExisting = existingStops.some((s) => {
+        const sameLabel = candLabel && normalizeStopLabel(s.label) === candLabel;
+        const nearby = getDistanceMeters(cand.lat, cand.lng, s.lat, s.lng) <= 50;
+        return sameLabel || nearby;
+      });
+
+      let duplicateType = null;
+      let duplicateReason = '';
+
+      if (matchesExisting) {
+        duplicateType = 'map';
+        duplicateReason = 'Matches existing stop on map';
+      } else {
+        const matchesCsv = seenCsvRows.some((prev) => {
+          const sameLabel = candLabel && normalizeStopLabel(prev.label) === candLabel;
+          const nearby = getDistanceMeters(cand.lat, cand.lng, prev.lat, prev.lng) <= 50;
+          return sameLabel || nearby;
+        });
+        if (matchesCsv) {
+          duplicateType = 'csv';
+          duplicateReason = 'Duplicate of an earlier CSV row';
+        }
+      }
+
+      seenCsvRows.push(cand);
+      return { ...result, duplicateType, duplicateReason };
+    });
+  }, [validationResults, existingStops]);
+
+  const validResults = useMemo(
+    () => annotatedResults.filter((r) => r.validation.isValid && r.normalized),
+    [annotatedResults]
   );
 
-  const invalidCount = validationResults.filter(r => !r.validation.isValid).length;
+  const duplicateCount = useMemo(
+    () => validResults.filter((r) => Boolean(r.duplicateReason)).length,
+    [validResults]
+  );
+
+  const stopsToImport = useMemo(
+    () =>
+      validResults
+        .filter((r) => !skipDuplicates || !r.duplicateReason)
+        .map((r) => r.normalized),
+    [validResults, skipDuplicates]
+  );
+
+  const invalidCount = annotatedResults.filter((r) => !r.validation.isValid).length;
 
   const handleImport = useCallback(() => {
-    if (validStops.length > 0) {
-      onImport(validStops);
+    if (stopsToImport.length > 0) {
+      onImport(stopsToImport);
       onClose();
     }
-  }, [validStops, onImport, onClose]);
+  }, [stopsToImport, onImport, onClose]);
 
   const toggleRowExpand = (index) => {
     setExpandedRows(prev => {
@@ -340,15 +399,30 @@ export default function CsvImporterModal({ isOpen, onClose, onImport }) {
           {/* Parsed Data Preview */}
           {parsedData && !parsedData.error && validationResults.length > 0 && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                  Preview ({validationResults.length} rows)
+                  Preview ({annotatedResults.length} rows)
                 </h3>
-                <div className="flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="inline-flex items-center gap-1.5 text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={skipDuplicates}
+                      onChange={(e) => setSkipDuplicates(e.target.checked)}
+                      className="rounded border-slate-600 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
+                    />
+                    Skip duplicates on import
+                  </label>
                   <span className="inline-flex items-center gap-1 text-emerald-300">
                     <CheckCircle className="w-3 h-3" />
-                    {validStops.length} valid
+                    {validResults.length} valid
                   </span>
+                  {duplicateCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-amber-300">
+                      <AlertTriangle className="w-3 h-3" />
+                      {duplicateCount} duplicate{duplicateCount !== 1 ? 's' : ''}
+                    </span>
+                  )}
                   {invalidCount > 0 && (
                     <span className="inline-flex items-center gap-1 text-rose-300">
                       <AlertCircle className="w-3 h-3" />
@@ -373,19 +447,46 @@ export default function CsvImporterModal({ isOpen, onClose, onImport }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {validationResults.map((result, idx) => {
-                      const { original, normalized, validation } = result;
+                    {annotatedResults.map((result, idx) => {
+                      const { original, normalized, validation, duplicateType, duplicateReason } = result;
                       const isExpanded = expandedRows.has(idx);
                       const isValid = validation.isValid;
+                      const isDup = Boolean(duplicateReason);
 
                       return (
-                        <React.Fragment key={idx}>
-                          <tr className={`hover:bg-slate-900/50 transition-colors ${!isValid ? 'bg-rose-500/10' : ''}`}>
+                        <Fragment key={idx}>
+                          <tr
+                            className={`hover:bg-slate-900/50 transition-colors ${
+                              !isValid
+                                ? 'bg-rose-500/10'
+                                : isDup
+                                ? 'bg-amber-500/10'
+                                : ''
+                            }`}
+                          >
                             <td className="px-2 py-2 text-slate-400 font-mono">{idx + 1}</td>
                             <td className="px-2 py-2">
-                              <span className={`font-medium truncate block max-w-[200px] ${!isValid && !original.label ? 'text-rose-400' : 'text-slate-100'}`}>
-                                {original.label || '<missing>'}
-                              </span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`font-medium truncate block max-w-[200px] ${
+                                    !isValid && !original.label
+                                      ? 'text-rose-400'
+                                      : isDup && skipDuplicates
+                                      ? 'text-slate-400 line-through'
+                                      : 'text-slate-100'
+                                  }`}
+                                >
+                                  {original.label || '<missing>'}
+                                </span>
+                                {isDup && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+                                    title={duplicateReason}
+                                  >
+                                    {duplicateType === 'map' ? 'Duplicate (Map)' : 'Duplicate (CSV)'}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-2 py-2 font-mono text-[11px]">
                               <span className={!isValid && (isNaN(Number(original.lat)) || Number(original.lat) < -90 || Number(original.lat) > 90) ? 'text-rose-400' : 'text-slate-300'}>
@@ -418,10 +519,15 @@ export default function CsvImporterModal({ isOpen, onClose, onImport }) {
                               </span>
                             </td>
                             <td className="px-2 py-2 text-center">
-                              {isValid ? (
-                                <CheckCircle className="w-4 h-4 text-emerald-400 mx-auto" title="Valid" />
-                              ) : (
+                              {!isValid ? (
                                 <AlertCircle className="w-4 h-4 text-rose-400 mx-auto" title="Invalid" />
+                              ) : isDup ? (
+                                <AlertTriangle
+                                  className="w-4 h-4 text-amber-400 mx-auto"
+                                  title={skipDuplicates ? `${duplicateReason} (will skip)` : duplicateReason}
+                                />
+                              ) : (
+                                <CheckCircle className="w-4 h-4 text-emerald-400 mx-auto" title="Valid" />
                               )}
                             </td>
                             <td className="px-2 py-2 text-center">
@@ -473,7 +579,7 @@ export default function CsvImporterModal({ isOpen, onClose, onImport }) {
                               </td>
                             </tr>
                           )}
-                        </React.Fragment>
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -521,11 +627,11 @@ export default function CsvImporterModal({ isOpen, onClose, onImport }) {
           <button
             type="button"
             onClick={handleImport}
-            disabled={validStops.length === 0}
+            disabled={stopsToImport.length === 0}
             className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 disabled:pointer-events-none text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-all cursor-pointer"
           >
             <CheckCircle className="w-4 h-4" />
-            Import {validStops.length} Valid Stop{validStops.length !== 1 ? 's' : ''}
+            Import {stopsToImport.length} Valid Stop{stopsToImport.length !== 1 ? 's' : ''}
           </button>
         </div>
       </div>
