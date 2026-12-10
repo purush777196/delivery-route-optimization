@@ -3,6 +3,7 @@ import cors from 'cors';
 import routeApi from './routes/routeApi.js';
 import dispatchRunsApi from './routes/dispatchRuns.js';
 import podLogsApi from './routes/podLogs.js';
+import addressBookApi from './routes/addressBook.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
@@ -13,6 +14,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use('/api', routeApi);
 app.use('/api/dispatch-runs', dispatchRunsApi);
 app.use('/api/pod-logs', podLogsApi);
+app.use('/api/address-book', addressBookApi);
 
 app.use((err, _req, res, _next) => {
   console.error('Unhandled server error:', err);
