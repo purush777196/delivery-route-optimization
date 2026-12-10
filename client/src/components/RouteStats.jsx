@@ -26,6 +26,7 @@ import WorkloadBalanceCard from './WorkloadBalanceCard';
 import DispatchHandoffModal from './DispatchHandoffModal';
 import RouteSavingsCard from './RouteSavingsCard';
 import RouteLegsModal from './RouteLegsModal';
+import SlaComplianceCard from './SlaComplianceCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -37,6 +38,7 @@ import { estimateEvFleetRange } from '../utils/evRangeEstimator';
 import { buildLoadingManifest } from '../utils/loadingManifest';
 import { analyzeWorkloadBalance } from '../utils/workloadBalance';
 import { calculateOptimizationSavings } from '../utils/routeSavings';
+import { evaluateRouteSla } from '../utils/slaChecker';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -151,6 +153,12 @@ export default function RouteStats({
     { avgSpeedKmh: 35, costPerKm: 12 }
   );
 
+  const sla = evaluateRouteSla(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    { startTime: '09:00', avgSpeedKmh: 35, serviceMinutesPerStop: 5, riskBufferMin: 15 }
+  );
+
   return (
     <div className="space-y-3">
       {/* Capacity Warning Banner */}
@@ -222,6 +230,9 @@ export default function RouteStats({
 
       {/* Leg Breakdown Modal */}
       <RouteLegsModal optimizedRoute={optimizedRoute} />
+
+      {/* SLA Compliance Card */}
+      <SlaComplianceCard sla={sla} />
 
       {/* Cost & Eco Impact Card */}
       <div className="relative rounded-xl border border-teal-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/40 p-3">
