@@ -986,10 +986,10 @@ export default function App() {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold tracking-tight text-slate-100 truncate">
-                RouteFlow Fleet
+                Fleet Manager Dashboard
               </h1>
               <p className="text-[11px] text-slate-400 truncate">
-                OSRM + OpenStreetMap · Zero-Cost TSP
+                Monitor vehicles, drivers, and fleet operations.
               </p>
             </div>
           </div>
