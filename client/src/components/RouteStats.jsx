@@ -46,6 +46,7 @@ import CodLedgerModal from './CodLedgerModal';
 import OperationsCommandModal from './OperationsCommandModal';
 import SavedDispatchRunsModal from './SavedDispatchRunsModal';
 import PodDbSyncModal from './PodDbSyncModal';
+import AddressBookSyncModal from './AddressBookSyncModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -526,6 +527,12 @@ export default function RouteStats({
       <PodDbSyncModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Address Book DB Sync Modal (SQLite-backed) */}
+      <AddressBookSyncModal
+        depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
+        driverRoutes={optimizedRoute.drivers || []}
       />
 
       {/* Routing source & Save form */}
