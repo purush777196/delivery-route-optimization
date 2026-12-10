@@ -10,10 +10,12 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   Warehouse,
   X,
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
+import CsvImporterModal from './CsvImporterModal';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -42,7 +44,9 @@ export default function StopList({
   onFocusStop,
   onLoadDemo,
   onClearStops,
+  onImportCsv,
 }) {
+  const [showCsvModal, setShowCsvModal] = useState(false);
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -190,6 +194,14 @@ export default function StopList({
           >
             <Sparkles className="w-3 h-3" />
             8-Stop Demo
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCsvModal(true)}
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-emerald-300 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <Upload className="w-3 h-3" />
+            Import CSV
           </button>
           {stops.length > 0 && (
             <button
@@ -396,6 +408,7 @@ export default function StopList({
           })}
         </div>
       )}
+      <CsvImporterModal isOpen={showCsvModal} onClose={() => setShowCsvModal(false)} onImport={onImportCsv} />
     </div>
   );
 }
