@@ -27,6 +27,7 @@ import DispatchHandoffModal from './DispatchHandoffModal';
 import RouteSavingsCard from './RouteSavingsCard';
 import RouteLegsModal from './RouteLegsModal';
 import SlaComplianceCard from './SlaComplianceCard';
+import RouteGeoExportMenu from './RouteGeoExportMenu';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -408,15 +409,22 @@ export default function RouteStats({
               ? 'OSRM Live Road Network'
               : 'Haversine Fallback Estimate'}
           </span>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
-            title="Download driver manifest CSV"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          <div className="flex items-center gap-2">
+            <RouteGeoExportMenu
+              driverRoutes={optimizedRoute.drivers || []}
+              drivers={optimizedRoute.driverRoster || []}
+              routeName={optimizedRoute.name}
+            />
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
+              title="Download driver manifest CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSave} className="flex gap-2">
