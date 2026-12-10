@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Clock,
   Flame,
+  GitMerge,
   Loader2,
   MapPin,
   Scale,
@@ -15,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
+import { findDuplicateStops } from '../utils/geoUtils';
 import CsvImporterModal from './CsvImporterModal';
 
 const TIME_WINDOWS = [
@@ -45,6 +48,7 @@ export default function StopList({
   onLoadDemo,
   onClearStops,
   onImportCsv,
+  onMergeDuplicates,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [query, setQuery] = useState('');
@@ -53,6 +57,8 @@ export default function StopList({
   const [searchError, setSearchError] = useState('');
   const [openDropdown, setOpenDropdown] = useState(false);
   const containerRef = useRef(null);
+
+  const duplicateInfo = useMemo(() => findDuplicateStops(stops), [stops]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -176,6 +182,30 @@ export default function StopList({
         )}
       </div>
 
+      {/* Duplicate Stop Warning Banner */}
+      {duplicateInfo.groups.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-500/45 bg-amber-500/10 px-3 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-200"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="truncate">
+              <strong>{duplicateInfo.duplicateCount}</strong> potential duplicate
+              {duplicateInfo.duplicateCount === 1 ? '' : 's'} ({duplicateInfo.duplicateIndices.size} stops)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onMergeDuplicates}
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-500 hover:bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition-colors cursor-pointer"
+          >
+            <GitMerge className="w-3 h-3" />
+            Merge Duplicates
+          </button>
+        </div>
+      )}
+
       {/* Quick Actions Bar */}
       <div className="flex items-center justify-between text-xs">
         <span className="text-slate-400 font-medium">
@@ -230,6 +260,8 @@ export default function StopList({
             const driverIdx = stop.driverIndex ?? 0;
             const driverColorClass =
               DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
+            const isDuplicate = !stop.isDepot && duplicateInfo.duplicateIndices.has(idx);
+            const dupReason = duplicateInfo.reasonsByIndex.get(idx);
 
             return (
               <div
@@ -238,6 +270,8 @@ export default function StopList({
                 className={`group rounded-xl border p-2.5 transition-all cursor-pointer ${
                   stop.isDepot
                     ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15'
+                    : isDuplicate
+                    ? 'border-amber-500/60 bg-amber-500/5 hover:border-amber-400 hover:bg-amber-500/10'
                     : 'border-slate-800 bg-slate-900/80 hover:border-slate-700 hover:bg-slate-900'
                 }`}
               >
@@ -265,6 +299,20 @@ export default function StopList({
                           Depot
                         </span>
                       )}
+                      {isDuplicate && (
+                        <span
+                          className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+                          title={
+                            dupReason?.isNearby && dupReason?.isSameLabel
+                              ? `Same label and within ${dupReason.minDistanceMeters ?? 0}m of another stop`
+                              : dupReason?.isNearby
+                              ? `Within ${dupReason.minDistanceMeters ?? 0}m of another stop`
+                              : 'Duplicate stop label'
+                          }
+                        >
+                          Duplicate / Nearby
+                        </span>
+                      )}
                       {!stop.isDepot && optimizedStopOrder && numDrivers > 1 && (
                         <span
                           className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${driverColorClass}`}
@@ -287,6 +335,12 @@ export default function StopList({
                     <p className="text-[11px] text-slate-400 truncate mt-0.5">
                       {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
                     </p>
+
+                    {(stop.deliveryNotes || stop.delivery_notes) && (
+                      <p className="text-[10px] text-amber-200/85 mt-0.5 line-clamp-2">
+                        Notes: {stop.deliveryNotes || stop.delivery_notes}
+                      </p>
+                    )}
 
                     {stop.legDistanceKm > 0 && (
                       <div className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-300 border border-slate-800">
@@ -408,7 +462,12 @@ export default function StopList({
           })}
         </div>
       )}
-      <CsvImporterModal isOpen={showCsvModal} onClose={() => setShowCsvModal(false)} onImport={onImportCsv} />
+      <CsvImporterModal
+        isOpen={showCsvModal}
+        onClose={() => setShowCsvModal(false)}
+        onImport={onImportCsv}
+        existingStops={stops}
+      />
     </div>
   );
 }
