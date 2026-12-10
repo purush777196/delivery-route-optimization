@@ -17,9 +17,11 @@ import {
 } from 'lucide-react';
 import FleetUtilizationCard from './FleetUtilizationCard';
 import ShiftComplianceCard from './ShiftComplianceCard';
+import FleetCostCard from './FleetCostCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
+import { calculateFleetCostAndEmissions } from '../utils/fleetCostEstimator';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -113,6 +115,12 @@ export default function RouteStats({
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     serviceMinutesPerStop
+  );
+
+  const fleetCosts = calculateFleetCostAndEmissions(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    getVehicleProfile
   );
 
   return (
@@ -298,6 +306,16 @@ export default function RouteStats({
         shiftStatuses={shiftStatuses}
         serviceMinutesPerStop={serviceMinutesPerStop}
         onServiceTimeChange={setServiceMinutesPerStop}
+      />
+
+      {/* Fleet Cost & Emissions Card */}
+      <FleetCostCard
+        driverCosts={fleetCosts.driverCosts}
+        totalDistanceKm={fleetCosts.totalDistanceKm}
+        totalEstimatedCost={fleetCosts.totalEstimatedCost}
+        totalCo2Kg={fleetCosts.totalCo2Kg}
+        evCo2SavingsKg={fleetCosts.evCo2SavingsKg}
+        allElectric={fleetCosts.allElectric}
       />
 
       {/* Routing source & Save form */}
