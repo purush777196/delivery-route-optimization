@@ -1121,20 +1121,34 @@ export default function App() {
 
         <section
           aria-label="Fleet overview"
-          className="mx-4 mt-4 flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+          className="mx-4 mt-4 grid gap-3"
         >
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+                <Truck className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <span className="text-sm font-medium text-slate-300">Total Vehicles</span>
+            </div>
+            <span
+              className="text-2xl font-bold tracking-tight text-slate-100"
+              aria-label="Vehicle count unavailable"
+            >
+              —
+            </span>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
               <Truck className="h-5 w-5" aria-hidden="true" />
             </div>
-            <span className="text-sm font-medium text-slate-300">Total Vehicles</span>
+            <span className="text-sm font-medium text-slate-300">Active Vehicles</span>
           </div>
-          <span
-            className="text-2xl font-bold tracking-tight text-slate-100"
-            aria-label="Vehicle count unavailable"
-          >
-            —
-          </span>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Total Delivery Stops</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {stops.filter((stop) => !stop.isDepot).length}
+            </span>
+          </div>
         </section>
 
         {driverMode && optimizedRoute ? (
