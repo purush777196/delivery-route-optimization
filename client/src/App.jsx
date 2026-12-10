@@ -27,6 +27,7 @@ import useStopHistory from './hooks/useStopHistory';
 import useDraftRecovery from './hooks/useDraftRecovery';
 import useDriverRoster from './hooks/useDriverRoster';
 import { mergeDuplicateStops } from './utils/geoUtils';
+import { calculateHaversineKm } from './utils/routeSavings';
 import { validateRouteStops } from './utils/stopValidator';
 import PreFlightCheckCard from './components/PreFlightCheckCard';
 import VehicleProfileSelector from './components/VehicleProfileSelector';
@@ -1184,6 +1185,28 @@ export default function App() {
     : 0;
   const totalRouteDistanceKm = Number(optimizedRoute?.totalDistanceKm);
   const hasRouteDistance = Number.isFinite(totalRouteDistanceKm);
+  const optimizedDriverStops = optimizedRoute?.drivers?.length
+    ? optimizedRoute.drivers.map((driver) => driver.stops || [])
+    : optimizedRoute?.stops
+      ? [optimizedRoute.stops]
+      : [];
+  const consecutiveDeliveryLegDistances = optimizedDriverStops.flatMap((routeStops) =>
+    routeStops.slice(1).flatMap((toStop, index) => {
+      const fromStop = routeStops[index];
+      if (!fromStop || fromStop.isDepot || toStop.isDepot) return [];
+
+      const routeDistanceKm = Number(toStop.legDistanceKm);
+      if (Number.isFinite(routeDistanceKm) && routeDistanceKm > 0) return [routeDistanceKm];
+
+      const hasCoordinates = [fromStop.lat, fromStop.lng, toStop.lat, toStop.lng]
+        .every((coordinate) => Number.isFinite(Number(coordinate)));
+      return hasCoordinates ? [calculateHaversineKm(fromStop, toStop)] : [];
+    })
+  );
+  const averageStopDistanceKm = consecutiveDeliveryLegDistances.length
+    ? consecutiveDeliveryLegDistances.reduce((sum, distance) => sum + distance, 0) /
+      consecutiveDeliveryLegDistances.length
+    : null;
 
   const fleetCapacityLimit = Number((numDrivers * (Number(maxCapacityKg) || 50)).toFixed(1));
   const showCapacityBadge = optimizedRoute
@@ -1316,6 +1339,12 @@ export default function App() {
             <span className="text-sm font-medium text-slate-300">Total Route Distance</span>
             <span className="text-2xl font-bold tracking-tight text-slate-100">
               {hasRouteDistance ? `${totalRouteDistanceKm.toFixed(1)} km` : '—'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Average Stop Distance</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {averageStopDistanceKm === null ? '—' : `${averageStopDistanceKm.toFixed(1)} km`}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
