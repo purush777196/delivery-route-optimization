@@ -15,6 +15,7 @@ import MapFocusControls from './MapFocusControls';
 import MapDriverFilter from './MapDriverFilter';
 import DepotServiceRings from './DepotServiceRings';
 import DriverTerritoryOverlay from './DriverTerritoryOverlay';
+import MapMeasureTool from './MapMeasureTool';
 import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
@@ -404,6 +405,9 @@ export default function MapView({
 
         {/* Driver Territory Polygons */}
         <DriverTerritoryOverlay driverRoutes={driverRoutes} hiddenDriverIds={hiddenDriverIds} />
+
+        {/* Interactive Distance Ruler */}
+        <MapMeasureTool />
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
