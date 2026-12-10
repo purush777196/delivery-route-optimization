@@ -1155,6 +1155,12 @@ export default function App() {
               {stops.filter((stop) => !stop.isDepot && stop.status === 'Pending').length}
             </span>
           </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Skipped Stops</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {stops.filter((stop) => !stop.isDepot && stop.status === 'Skipped').length}
+            </span>
+          </div>
         </section>
 
         {driverMode && optimizedRoute ? (
