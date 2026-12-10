@@ -1111,7 +1111,10 @@ export default function App() {
               —
             </span>
           </div>
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+              <Truck className="h-5 w-5" aria-hidden="true" />
+            </div>
             <span className="text-sm font-medium text-slate-300">Active Vehicles</span>
           </div>
         </section>
