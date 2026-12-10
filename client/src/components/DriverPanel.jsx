@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { formatDuration } from './RouteStats';
+import PreTripChecklistModal from './PreTripChecklistModal';
+import { usePreTripChecklist } from '../hooks/usePreTripChecklist';
 import { StopTagBadges } from './StopTagSelector';
 
 export default function DriverPanel({
@@ -32,6 +34,8 @@ export default function DriverPanel({
   getDriverByIndex = (i) => ({ name: `Driver ${i + 1}`, phone: '' }),
 }) {
   if (!optimizedRoute) return null;
+
+  const { getChecklist, toggleItem, setNotes, resetChecklist } = usePreTripChecklist();
 
   const drivers = optimizedRoute.drivers?.length
     ? optimizedRoute.drivers
@@ -55,6 +59,8 @@ export default function DriverPanel({
   const rosterDriver = getDriverByIndex(selectedDriverIndex);
   const displayName = rosterDriver?.name || activeDriver.name;
   const displayPhone = rosterDriver?.phone;
+
+  const checklist = getChecklist(activeDriver.driverIndex);
 
   const driverStops = activeDriver?.stops || [];
   const deliveryStops = driverStops.filter((s) => !s.isDepot);
@@ -96,6 +102,16 @@ export default function DriverPanel({
           Exit
         </button>
       </div>
+
+      {/* Pre-Trip Checklist Modal */}
+      <PreTripChecklistModal
+        driverId={activeDriver.driverIndex}
+        driverName={displayName}
+        checklist={checklist}
+        onToggleItem={toggleItem}
+        onSetNotes={setNotes}
+        onReset={resetChecklist}
+      />
 
       {/* Driver Selector Tabs (Multi-driver) */}
       {drivers.length > 1 && (
