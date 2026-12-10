@@ -14,6 +14,7 @@ import MapLayerSwitcher from './MapLayerSwitcher';
 import MapFocusControls from './MapFocusControls';
 import MapDriverFilter from './MapDriverFilter';
 import DepotServiceRings from './DepotServiceRings';
+import DriverTerritoryOverlay from './DriverTerritoryOverlay';
 import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
@@ -400,6 +401,9 @@ export default function MapView({
 
         {/* Depot Service Radius Rings */}
         <DepotServiceRings depot={activeStops.find((s) => s.isDepot)} stops={activeStops} />
+
+        {/* Driver Territory Polygons */}
+        <DriverTerritoryOverlay driverRoutes={driverRoutes} hiddenDriverIds={hiddenDriverIds} />
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
