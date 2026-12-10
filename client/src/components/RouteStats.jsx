@@ -44,6 +44,7 @@ import PriorityAnalyticsModal from './PriorityAnalyticsModal';
 import DriverPayoutModal from './DriverPayoutModal';
 import CodLedgerModal from './CodLedgerModal';
 import OperationsCommandModal from './OperationsCommandModal';
+import SavedDispatchRunsModal from './SavedDispatchRunsModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -510,6 +511,13 @@ export default function RouteStats({
       <OperationsCommandModal
         depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
         driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Saved Dispatch Runs Modal (SQLite-backed) */}
+      <SavedDispatchRunsModal
+        driverRoutes={optimizedRoute.drivers || []}
+        depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
         drivers={optimizedRoute.driverRoster || []}
       />
 
