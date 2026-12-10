@@ -503,6 +503,12 @@ export default function App() {
     setOriginalStopsSnapshot([]);
   };
 
+  const handleApplySort = (sortedStops) => {
+    invalidateOptimization();
+    setStops(sortedStops);
+    setOriginalStopsSnapshot(sortedStops);
+  };
+
   const handleImportJsonRoute = ({ stops: importedStops, settings: importedSettings }) => {
     invalidateOptimization();
     setStops(importedStops);
@@ -1020,6 +1026,7 @@ export default function App() {
               onLoadDemo={handleLoadDemo}
               onClearStops={handleClearStops}
               onImportCsv={handleImportCsv}
+              onApplySort={handleApplySort}
             />
           </div>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -16,6 +16,11 @@ import {
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
 import CsvImporterModal from './CsvImporterModal';
+import StopFilterBar, {
+  DEFAULT_FILTER_STATE,
+  filterAndSortStops,
+  sortAllStopsPreservingDepot,
+} from './StopFilterBar';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -45,8 +50,10 @@ export default function StopList({
   onLoadDemo,
   onClearStops,
   onImportCsv,
+  onApplySort,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [filters, setFilters] = useState(DEFAULT_FILTER_STATE);
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -61,7 +68,19 @@ export default function StopList({
       }
     };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    const displayedEntries = useMemo(
+    () => filterAndSortStops(stops, filters),
+    [stops, filters]
+  );
+
+  const handleApplySort = () => {
+    if (!onApplySort || filters.sortBy === 'current') return;
+    const sorted = sortAllStopsPreservingDepot(stops, filters.sortBy);
+    onApplySort(sorted);
+    setFilters((prev) => ({ ...prev, sortBy: 'current' }));
+  };
+
+  return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   useEffect(() => {
@@ -95,7 +114,19 @@ export default function StopList({
       }
     }, 350);
 
-    return () => {
+    const displayedEntries = useMemo(
+    () => filterAndSortStops(stops, filters),
+    [stops, filters]
+  );
+
+  const handleApplySort = () => {
+    if (!onApplySort || filters.sortBy === 'current') return;
+    const sorted = sortAllStopsPreservingDepot(stops, filters.sortBy);
+    onApplySort(sorted);
+    setFilters((prev) => ({ ...prev, sortBy: 'current' }));
+  };
+
+  return () => {
       cancelled = true;
       clearTimeout(timer);
     };
@@ -111,6 +142,18 @@ export default function StopList({
     setQuery('');
     setSuggestions([]);
     setOpenDropdown(false);
+  };
+
+  const displayedEntries = useMemo(
+    () => filterAndSortStops(stops, filters),
+    [stops, filters]
+  );
+
+  const handleApplySort = () => {
+    if (!onApplySort || filters.sortBy === 'current') return;
+    const sorted = sortAllStopsPreservingDepot(stops, filters.sortBy);
+    onApplySort(sorted);
+    setFilters((prev) => ({ ...prev, sortBy: 'current' }));
   };
 
   return (
@@ -215,6 +258,17 @@ export default function StopList({
         </div>
       </div>
 
+      {stops.length > 0 && (
+        <StopFilterBar
+          filters={filters}
+          onChangeFilters={setFilters}
+          onResetFilters={() => setFilters(DEFAULT_FILTER_STATE)}
+          onApplySort={onApplySort ? handleApplySort : undefined}
+          visibleCount={displayedEntries.length}
+          totalCount={stops.length}
+        />
+      )}
+
       {/* Stop Cards */}
       {stops.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center">
@@ -224,14 +278,37 @@ export default function StopList({
             Search an address above, click anywhere on the map, or load the 8-stop demo.
           </p>
         </div>
+      ) : displayedEntries.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-5 text-center">
+          <p className="text-xs font-medium text-slate-300">No stops match the active filters</p>
+          <button
+            type="button"
+            onClick={() => setFilters(DEFAULT_FILTER_STATE)}
+            className="mt-2 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1 text-[11px] font-semibold text-sky-300 cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
       ) : (
         <div className="space-y-2">
-          {stops.map((stop, idx) => {
+          {displayedEntries.map(({ stop, originalIndex: idx }) => {
             const driverIdx = stop.driverIndex ?? 0;
             const driverColorClass =
               DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
 
-            return (
+            const displayedEntries = useMemo(
+    () => filterAndSortStops(stops, filters),
+    [stops, filters]
+  );
+
+  const handleApplySort = () => {
+    if (!onApplySort || filters.sortBy === 'current') return;
+    const sorted = sortAllStopsPreservingDepot(stops, filters.sortBy);
+    onApplySort(sorted);
+    setFilters((prev) => ({ ...prev, sortBy: 'current' }));
+  };
+
+  return (
               <div
                 key={stop.id}
                 onClick={() => onFocusStop(stop)}
@@ -378,7 +455,11 @@ export default function StopList({
                     <button
                       type="button"
                       onClick={() => onMoveStop(idx, -1)}
-                      disabled={idx === 0 || (idx === 1 && stops[0]?.isDepot)}
+                      disabled={
+                        filters.sortBy !== 'current' ||
+                        idx === 0 ||
+                        (idx === 1 && stops[0]?.isDepot)
+                      }
                       title="Move up"
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                     >
@@ -387,7 +468,11 @@ export default function StopList({
                     <button
                       type="button"
                       onClick={() => onMoveStop(idx, 1)}
-                      disabled={idx === stops.length - 1 || stop.isDepot}
+                      disabled={
+                        filters.sortBy !== 'current' ||
+                        idx === stops.length - 1 ||
+                        stop.isDepot
+                      }
                       title="Move down"
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                     >
