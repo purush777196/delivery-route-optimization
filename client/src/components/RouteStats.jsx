@@ -25,6 +25,7 @@ import LoadingManifestModal from './LoadingManifestModal';
 import WorkloadBalanceCard from './WorkloadBalanceCard';
 import DispatchHandoffModal from './DispatchHandoffModal';
 import RouteSavingsCard from './RouteSavingsCard';
+import RouteLegsModal from './RouteLegsModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -244,6 +245,9 @@ export default function RouteStats({
 
       {/* Route Optimization Savings Card */}
       <RouteSavingsCard savings={savings} />
+
+      {/* Leg Breakdown Modal */}
+      <RouteLegsModal optimizedRoute={optimizedRoute} />
 
       {/* Cost & Eco Impact Card */}
       <div className="relative rounded-xl border border-teal-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950/40 p-3">
