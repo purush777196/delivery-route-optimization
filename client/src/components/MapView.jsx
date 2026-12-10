@@ -9,10 +9,11 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
-import { Crosshair, Eye, EyeOff, MapPinPlus, Users } from 'lucide-react';
+import { Crosshair, Eye, EyeOff, MapPinPlus, Users, Target } from 'lucide-react';
 import MapLayerSwitcher from './MapLayerSwitcher';
 import MapFocusControls from './MapFocusControls';
 import MapDriverFilter from './MapDriverFilter';
+import DepotServiceRings from './DepotServiceRings';
 import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
@@ -396,6 +397,9 @@ export default function MapView({
           onToggleDriver={toggleDriver}
           onShowAll={showAllDrivers}
         />
+
+        {/* Depot Service Radius Rings */}
+        <DepotServiceRings depot={activeStops.find((s) => s.isDepot)} stops={activeStops} />
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
