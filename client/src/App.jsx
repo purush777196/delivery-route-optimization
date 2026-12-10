@@ -1053,6 +1053,13 @@ export default function App() {
     [stops]
   );
 
+  const deliveryStops = stops.filter((stop) => !stop.isDepot);
+  const deliveryCompletionPercent = deliveryStops.length
+    ? Math.round(
+        (deliveryStops.filter((stop) => stop.status === 'Delivered').length / deliveryStops.length) * 100
+      )
+    : 0;
+
   const fleetCapacityLimit = Number((numDrivers * (Number(maxCapacityKg) || 50)).toFixed(1));
   const showCapacityBadge = optimizedRoute
     ? optimizedRoute.capacityWarning
@@ -1147,6 +1154,12 @@ export default function App() {
             <span className="text-sm font-medium text-slate-300">Total Delivery Stops</span>
             <span className="text-2xl font-bold tracking-tight text-slate-100">
               {stops.filter((stop) => !stop.isDepot).length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Delivery Completion</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-100">
+              {deliveryCompletionPercent}%
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
