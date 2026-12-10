@@ -417,6 +417,7 @@ export default function StopList({
   const handleCopyCoordinates = (stop) =>
     handleCopyText(stop, `${stop.lat}, ${stop.lng}`, 'coordinates');
 
+  const handleCopyStopName = (stop) => handleCopyText(stop, stop.label, 'name');
   const handleCopyAddress = (stop) => handleCopyText(stop, stop.address, 'address');
 
   const handleApplySort = () => {
@@ -861,6 +862,38 @@ export default function StopList({
                       <span className="text-xs font-semibold text-slate-100 truncate">
                         {stop.label}
                       </span>
+                      {!stop.isDepot && typeof stop.label === 'string' && stop.label.trim() && (
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'name' && (
+                            <span
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
+                              className={`text-[10px] ${
+                                copyFeedback.status === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                              }`}
+                            >
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied!'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyStopName(stop);
+                            }}
+                            aria-label={`Copy name for ${stop.label}`}
+                            title="Copy stop name"
+                            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                          >
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'name' &&
+                            copyFeedback.status === 'success' ? (
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
                       {stop.isDepot && (
                         <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
                           Depot
