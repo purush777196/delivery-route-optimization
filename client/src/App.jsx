@@ -25,6 +25,8 @@ import useDraftRecovery from './hooks/useDraftRecovery';
 import { mergeDuplicateStops } from './utils/geoUtils';
 import { validateRouteStops } from './utils/stopValidator';
 import PreFlightCheckCard from './components/PreFlightCheckCard';
+import VehicleProfileSelector from './components/VehicleProfileSelector';
+import { VEHICLE_PROFILES, getVehicleProfile } from './utils/vehicleProfiles';
 import {
   deleteDepot as apiDeleteDepot,
   deleteRoute,
@@ -241,7 +243,8 @@ export default function App() {
   const [roundTrip, setRoundTrip] = useState(true);
   const [optimizeBy, setOptimizeBy] = useState('duration');
   const [numDrivers, setNumDrivers] = useState(1);
-  const [maxCapacityKg, setMaxCapacityKg] = useState(50);
+  const [maxCapacityKg, setMaxCapacityKg] = useState(500);
+  const [vehicleProfileId, setVehicleProfileId] = useState('van');
   const [pinMode, setPinMode] = useState(false);
 
   const [optimizing, setOptimizing] = useState(false);
@@ -350,6 +353,15 @@ export default function App() {
     setJustSaved(false);
     setError('');
   }, [stopSimulation]);
+
+  const handleSelectVehicleProfile = useCallback(
+    (profile) => {
+      setVehicleProfileId(profile.id);
+      setMaxCapacityKg(profile.maxCapacityKg);
+      invalidateOptimization();
+    },
+    [invalidateOptimization]
+  );
 
   // Active driver polyline & stop milestones for Driver Mode simulation
   const activeDriver = useMemo(() => {
@@ -758,6 +770,11 @@ export default function App() {
     if (importedSettings?.optimizeBy) setOptimizeBy(importedSettings.optimizeBy);
     if (importedSettings?.numDrivers) setNumDrivers(importedSettings.numDrivers);
     if (importedSettings?.maxCapacityKg) setMaxCapacityKg(importedSettings.maxCapacityKg);
+    if (importedSettings?.vehicleProfileId) {
+      const profile = getVehicleProfile(importedSettings.vehicleProfileId);
+      setVehicleProfileId(profile.id);
+      setMaxCapacityKg(profile.maxCapacityKg);
+    }
   };
 
   const handleImportCsv = (importedStops) => {
@@ -1003,7 +1020,13 @@ export default function App() {
       pushSnapshot(hydratedStops);
       setRoundTrip(loaded.roundTrip);
       setNumDrivers(loaded.numDrivers || 1);
-      setMaxCapacityKg(loaded.maxCapacityKg || 50);
+      if (loaded.vehicleProfileId) {
+        const profile = getVehicleProfile(loaded.vehicleProfileId);
+        setVehicleProfileId(profile.id);
+        setMaxCapacityKg(profile.maxCapacityKg);
+      } else {
+        setMaxCapacityKg(loaded.maxCapacityKg || 500);
+      }
       setSelectedDriverIndex(0);
       setOrderChanged(false);
       setOptimizedRoute({
@@ -1094,7 +1117,7 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <JsonBackupButtons stops={stops} settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg }} onImportRoute={handleImportJsonRoute} />
+            <JsonBackupButtons stops={stops} settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg, vehicleProfileId }} onImportRoute={handleImportJsonRoute} />
             <button
               type="button"
               onClick={handleToggleDriverMode}
@@ -1295,6 +1318,13 @@ export default function App() {
                   </span>
                 )}
               </div>
+
+              {/* Vehicle Profile Selector */}
+              <VehicleProfileSelector
+                profiles={VEHICLE_PROFILES}
+                activeProfileId={vehicleProfileId}
+                onSelectProfile={handleSelectVehicleProfile}
+              />
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <button
