@@ -68,6 +68,7 @@ export default function StopList({
   onApplySort,
   onBatchUpdateStops,
   onBatchRemoveStops,
+  onUpdateStopStatus,
   onMergeDuplicates,
   savedDepots = [],
   depotsLoading = false,
@@ -93,6 +94,8 @@ export default function StopList({
     }
   });
   const [selectedStopIds, setSelectedStopIds] = useState([]);
+  const [markingDelivered, setMarkingDelivered] = useState(false);
+  const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
   const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
@@ -204,6 +207,10 @@ export default function StopList({
     filters.sortBy === 'current';
 
   const selectedSet = useMemo(() => new Set(selectedStopIds), [selectedStopIds]);
+  const eligibleSelectedStops = useMemo(
+    () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Delivered' && selectedSet.has(stop.id)),
+    [stops, selectedSet]
+  );
   const selectableIds = useMemo(
     () => displayedEntries.filter((e) => !e.stop.isDepot).map((e) => e.stop.id),
     [displayedEntries]
@@ -242,6 +249,32 @@ export default function StopList({
       selectedStopIds.forEach((id) => onRemoveStop(id));
     }
     setSelectedStopIds([]);
+  };
+
+  const handleMarkSelectedDelivered = async () => {
+    if (markingDelivered || eligibleSelectedStops.length === 0 || !onUpdateStopStatus) return;
+
+    setMarkingDelivered(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligibleSelectedStops) {
+      if (await onUpdateStopStatus(stop, 'Delivered')) successCount += 1;
+    }
+
+    const failedCount = eligibleSelectedStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligibleSelectedStops.length} stops marked Delivered; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Marked ${successCount} stop${successCount === 1 ? '' : 's'} as Delivered.`,
+          }
+    );
+    setMarkingDelivered(false);
   };
 
   const handleExportSelected = () => {
@@ -547,6 +580,10 @@ export default function StopList({
           onRemovePriority={() => handleBatchPatch({ priority: 'normal' })}
           onSetTimeWindow={(timeWindow) => handleBatchPatch({ timeWindow })}
           onSetWeight={(weightKg) => handleBatchPatch({ weightKg })}
+          eligibleDeliveredCount={eligibleSelectedStops.length}
+          markingDelivered={markingDelivered}
+          bulkStatusNotice={bulkStatusNotice}
+          onMarkSelectedDelivered={handleMarkSelectedDelivered}
           onExportSelected={handleExportSelected}
           onDeleteSelected={handleBatchDelete}
           onClearSelection={() => setSelectedStopIds([])}

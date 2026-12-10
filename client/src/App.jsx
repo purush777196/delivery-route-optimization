@@ -957,8 +957,9 @@ export default function App() {
 
   const handleUpdateStopStatus = async (targetStop, newStatus) => {
     setError('');
+    const previousStatus = targetStop.status || 'Pending';
 
-    const applyLocalStatus = (prevStops, dbIdMatch) =>
+    const applyLocalStatus = (prevStops, dbIdMatch, status = newStatus) =>
       prevStops.map((s) => {
         const same =
           (dbIdMatch && s.dbId === dbIdMatch) ||
@@ -967,7 +968,7 @@ export default function App() {
             s.label === targetStop.label &&
             Math.abs(s.lat - targetStop.lat) < 1e-6 &&
             Math.abs(s.lng - targetStop.lng) < 1e-6);
-        return same ? { ...s, status: newStatus } : s;
+        return same ? { ...s, status } : s;
       });
 
     setStops((prev) => applyLocalStatus(prev, targetStop.dbId));
@@ -1000,8 +1001,22 @@ export default function App() {
       if (dbId) {
         await apiUpdateStopStatus(dbId, newStatus);
       }
+      return true;
     } catch (err) {
+      setStops((prev) => applyLocalStatus(prev, targetStop.dbId, previousStatus));
+      setOptimizedRoute((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          stops: applyLocalStatus(prev.stops, targetStop.dbId, previousStatus),
+          drivers: (prev.drivers || []).map((driver) => ({
+            ...driver,
+            stops: applyLocalStatus(driver.stops || [], targetStop.dbId, previousStatus),
+          })),
+        };
+      });
       setError(err.message || 'Failed to persist stop status.');
+      return false;
     }
   };
 
@@ -1477,6 +1492,7 @@ export default function App() {
               onSaveDepot={handleSaveDepot}
               onSetDefaultDepot={handleSetDefaultDepot}
               onDeleteDepot={handleDeleteDepot}
+              onUpdateStopStatus={handleUpdateStopStatus}
             />
           </div>
         )}
