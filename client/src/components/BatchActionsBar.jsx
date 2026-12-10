@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Check,
   CheckSquare,
   Clock,
   Download,
@@ -31,7 +32,13 @@ export default function BatchActionsBar({
   resettingPending,
   bulkStatusNotice,
   onResetSelectedToPending,
+  eligibleSkippedCount,
+  markingSkipped,
+  onMarkSelectedSkipped,
   onExportSelected,
+  eligibleDeliveredCount,
+  markingDelivered,
+  onMarkSelectedDelivered,
   onDeleteSelected,
   onClearSelection,
 }) {
@@ -166,6 +173,26 @@ export default function BatchActionsBar({
         >
           <RotateCcw className="w-3 h-3" aria-hidden="true" />
           {resettingPending ? 'Updating…' : 'Reset to Pending'}
+        </button>
+
+        <button
+          type="button"
+          onClick={onMarkSelectedSkipped}
+          disabled={eligibleSkippedCount === 0 || markingSkipped}
+          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Check className="w-3 h-3" aria-hidden="true" />
+          {markingSkipped ? 'Updating…' : 'Mark as Skipped'}
+        </button>
+
+        <button
+          type="button"
+          onClick={onMarkSelectedDelivered}
+          disabled={eligibleDeliveredCount === 0 || markingDelivered}
+          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Check className="w-3 h-3" aria-hidden="true" />
+          {markingDelivered ? 'Updating…' : 'Mark as Delivered'}
         </button>
 
         <button

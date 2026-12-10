@@ -957,8 +957,9 @@ export default function App() {
 
   const handleUpdateStopStatus = async (targetStop, newStatus) => {
     setError('');
+    const previousStatus = targetStop.status || 'Pending';
 
-    const applyLocalStatus = (prevStops, dbIdMatch, status) =>
+    const applyLocalStatus = (prevStops, dbIdMatch, status = newStatus) =>
       prevStops.map((s) => {
         const same =
           (dbIdMatch && s.dbId === dbIdMatch) ||
@@ -969,6 +970,19 @@ export default function App() {
             Math.abs(s.lng - targetStop.lng) < 1e-6);
         return same ? { ...s, status } : s;
       });
+
+    setStops((prev) => applyLocalStatus(prev, targetStop.dbId));
+    setOptimizedRoute((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        stops: applyLocalStatus(prev.stops, targetStop.dbId),
+        drivers: (prev.drivers || []).map((driver) => ({
+          ...driver,
+          stops: applyLocalStatus(driver.stops || [], targetStop.dbId),
+        })),
+      };
+    });
 
     try {
       let dbId = targetStop.dbId;
@@ -987,20 +1001,20 @@ export default function App() {
       if (dbId) {
         await apiUpdateStopStatus(dbId, newStatus);
       }
-      setStops((prev) => applyLocalStatus(prev, targetStop.dbId, newStatus));
+      return true;
+    } catch (err) {
+      setStops((prev) => applyLocalStatus(prev, targetStop.dbId, previousStatus));
       setOptimizedRoute((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          stops: applyLocalStatus(prev.stops, targetStop.dbId, newStatus),
-          drivers: (prev.drivers || []).map((d) => ({
-            ...d,
-            stops: applyLocalStatus(d.stops || [], targetStop.dbId, newStatus),
+          stops: applyLocalStatus(prev.stops, targetStop.dbId, previousStatus),
+          drivers: (prev.drivers || []).map((driver) => ({
+            ...driver,
+            stops: applyLocalStatus(driver.stops || [], targetStop.dbId, previousStatus),
           })),
         };
       });
-      return true;
-    } catch (err) {
       setError(err.message || 'Failed to persist stop status.');
       return false;
     }
