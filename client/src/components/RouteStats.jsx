@@ -20,12 +20,14 @@ import ShiftComplianceCard from './ShiftComplianceCard';
 import FleetCostCard from './FleetCostCard';
 import DriverBreakCard from './DriverBreakCard';
 import CompatibilityCheckCard from './CompatibilityCheckCard';
+import EvRangeCard from './EvRangeCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
 import { calculateFleetCostAndEmissions } from '../utils/fleetCostEstimator';
 import { scheduleDriverBreaks } from '../utils/breakScheduler';
 import { checkFleetCompatibility } from '../utils/vehicleCompatibility';
+import { estimateEvFleetRange } from '../utils/evRangeEstimator';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -49,6 +51,8 @@ export default function RouteStats({
   const [serviceMinutesPerStop, setServiceMinutesPerStop] = useState(5);
   const [workThresholdMin, setWorkThresholdMin] = useState(240); // 4 hours in minutes
   const [breakDurationMin, setBreakDurationMin] = useState(30);
+  const [fullRangeKm, setFullRangeKm] = useState(220);
+  const [reserveBufferPct, setReserveBufferPct] = useState(20);
 
   if (!optimizedRoute) {
     return (
@@ -139,6 +143,12 @@ export default function RouteStats({
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     getVehicleProfile
+  );
+
+  const evRange = estimateEvFleetRange(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    { fullRangeKm, reserveBufferPct }
   );
 
   return (
@@ -347,6 +357,15 @@ export default function RouteStats({
 
       {/* Vehicle Compatibility Check Card */}
       <CompatibilityCheckCard compatibility={compatibility} />
+
+      {/* EV Range & Charging Card */}
+      <EvRangeCard
+        evRange={evRange}
+        fullRangeKm={fullRangeKm}
+        reserveBufferPct={reserveBufferPct}
+        onChangeFullRange={setFullRangeKm}
+        onChangeReserveBuffer={setReserveBufferPct}
+      />
 
       {/* Routing source & Save form */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
