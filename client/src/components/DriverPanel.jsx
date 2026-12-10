@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatDuration } from './RouteStats';
+import { StopTagBadges } from './StopTagSelector';
 
 export default function DriverPanel({
   optimizedRoute,
@@ -318,6 +319,12 @@ export default function DriverPanel({
                     <p className="text-[11px] text-slate-400 truncate mt-0.5">
                       {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
                     </p>
+
+                    {!stop.isDepot && stop.tags?.length && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <StopTagBadges tags={stop.tags} className="mt-0.5" />
+                      </div>
+                    )}
 
                     {!stop.isDepot && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">

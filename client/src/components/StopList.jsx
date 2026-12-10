@@ -11,6 +11,7 @@ import {
   GripVertical,
   Loader2,
   MapPin,
+  Plus,
   Scale,
   Search,
   Sparkles,
@@ -29,6 +30,7 @@ import StopFilterBar, {
   filterAndSortStops,
   sortAllStopsPreservingDepot,
 } from './StopFilterBar';
+import StopTagSelector, { StopTagBadges } from './StopTagSelector';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -675,12 +677,18 @@ export default function StopList({
                       </div>
                     )}
 
-                    {/* Phase 5 Inline Constraints (Weight, Time Window, Priority) */}
+                    {/* Phase 5 Inline Constraints (Weight, Time Window, Priority, Tags) */}
                     {!stop.isDepot && (
                       <div
                         className="mt-2 flex flex-wrap items-center gap-1.5"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <StopTagSelector
+                          tags={stop.tags || []}
+                          stopId={stop.id}
+                          onChange={onUpdateStop}
+                        />
+
                         <label className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1 text-[11px] text-slate-300">
                           <Scale className="w-3 h-3 text-slate-400" />
                           <input
