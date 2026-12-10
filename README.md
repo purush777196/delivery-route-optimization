@@ -14,6 +14,11 @@ Full-stack **Delivery Route Optimization** web application built with a free, ze
 - **Live Road Polylines & Comparison:** Renders real street-following routes with Leaflet and lets you toggle the original unoptimized path overlay.
 - **Interactive Stop Management:** Search addresses via Nominatim, drop pins directly on the map with automatic reverse geocoding, change the Depot, reorder stops manually, or load demo stops.
 - **Route Persistence & Export:** Save optimized routes in SQLite (`server/routes.db`), browse/reload/delete past routes in the History drawer, and export stop manifests as CSV.
+- **Shared Operations Dashboard:** A responsive role-based dashboard shell with eight dashboard foundations. The existing route optimizer remains the Dispatch Command Center workspace.
+
+## Dashboard Roles
+
+The frontend includes local demo role switching for administrator, dispatch, fleet, operations, analyst, and customer-care personas. Role access controls the visible dashboard navigation; it does not replace backend authentication. Dashboard pages that are not yet connected to operational data explicitly show empty states rather than simulated live metrics.
 
 ## Running Locally
 

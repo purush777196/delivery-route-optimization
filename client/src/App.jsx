@@ -10,6 +10,7 @@ import {
   Route,
   Scale,
   Truck,
+  User,
   Users,
   Zap,
 } from 'lucide-react';
@@ -1115,7 +1116,7 @@ export default function App() {
   );
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col lg:flex-row bg-slate-950 text-slate-100">
+    <div className="h-full w-full overflow-hidden flex flex-col lg:flex-row bg-slate-950 text-slate-100">
       {/* Left Control Sidebar */}
       <aside className="relative w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
         {/* Brand Header */}
