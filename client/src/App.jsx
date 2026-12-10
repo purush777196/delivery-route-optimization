@@ -18,6 +18,8 @@ import RouteStats from './components/RouteStats';
 import HistoryDrawer from './components/HistoryDrawer';
 import DriverPanel from './components/DriverPanel';
 import JsonBackupButtons from './components/JsonBackupButtons';
+import UndoRedoControls from './components/UndoRedoControls';
+import useStopHistory from './hooks/useStopHistory';
 import {
   deleteRoute,
   fetchRouteById,
@@ -234,6 +236,9 @@ export default function App() {
   const animFrameRef = useRef(null);
   const lastTickRef = useRef(null);
 
+  // Undo/Redo history for stops
+  const { pushSnapshot, undo, redo, canUndo, canRedo } = useStopHistory(stops);
+
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
@@ -379,6 +384,7 @@ export default function App() {
         },
       ];
       setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
       return next;
     });
   };
@@ -388,6 +394,7 @@ export default function App() {
     setStops((prev) => {
       const next = prev.map((s) => (s.id === id ? { ...s, ...patch } : s));
       setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
       return next;
     });
   };
@@ -402,6 +409,7 @@ export default function App() {
           : s
       );
       setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
       return next;
     });
   };
@@ -414,6 +422,7 @@ export default function App() {
         .filter((s) => s.isDepot || !idSet.has(s.id))
         .map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 }));
       setOriginalStopsSnapshot(filtered);
+      pushSnapshot(filtered);
       return filtered;
     });
   };
@@ -443,6 +452,7 @@ export default function App() {
         },
       ];
       setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
       return next;
     });
 
@@ -475,6 +485,7 @@ export default function App() {
         filtered[0].weightKg = 0;
       }
       setOriginalStopsSnapshot(filtered);
+      pushSnapshot(filtered);
       return filtered;
     });
   };
@@ -497,6 +508,7 @@ export default function App() {
           })),
       ];
       setOriginalStopsSnapshot(reordered);
+      pushSnapshot(reordered);
       return reordered;
     });
   };
@@ -512,6 +524,7 @@ export default function App() {
       const [moved] = copy.splice(index, 1);
       copy.splice(targetIdx, 0, moved);
       setOriginalStopsSnapshot(copy);
+      pushSnapshot(copy);
       return copy;
     });
   };
@@ -521,24 +534,28 @@ export default function App() {
     const freshDemo = DEMO_STOPS.map((s) => ({ ...s, id: makeId() }));
     setStops(freshDemo);
     setOriginalStopsSnapshot(freshDemo);
+    pushSnapshot(freshDemo);
   };
 
   const handleClearStops = () => {
     invalidateOptimization();
     setStops([]);
     setOriginalStopsSnapshot([]);
+    pushSnapshot([]);
   };
 
   const handleApplySort = (sortedStops) => {
     invalidateOptimization();
     setStops(sortedStops);
     setOriginalStopsSnapshot(sortedStops);
+    pushSnapshot(sortedStops);
   };
 
   const handleImportJsonRoute = ({ stops: importedStops, settings: importedSettings }) => {
     invalidateOptimization();
     setStops(importedStops);
     setOriginalStopsSnapshot(importedStops);
+    pushSnapshot(importedStops);
     if (typeof importedSettings?.roundTrip === 'boolean') setRoundTrip(importedSettings.roundTrip);
     if (importedSettings?.optimizeBy) setOptimizeBy(importedSettings.optimizeBy);
     if (importedSettings?.numDrivers) setNumDrivers(importedSettings.numDrivers);
@@ -566,6 +583,7 @@ export default function App() {
         })),
       ];
       setOriginalStopsSnapshot(next);
+      pushSnapshot(next);
       return next;
     });
     // Trigger map fit by updating fitNonce via MapView
@@ -611,6 +629,8 @@ export default function App() {
       }));
 
       setStops(updatedStops);
+      setOriginalStopsSnapshot(updatedStops);
+      pushSnapshot(updatedStops);
       setSelectedDriverIndex(0);
       setOptimizedRoute({
         ...result,
@@ -768,6 +788,7 @@ export default function App() {
 
       setStops(hydratedStops);
       setOriginalStopsSnapshot(hydratedStops);
+      pushSnapshot(hydratedStops);
       setRoundTrip(loaded.roundTrip);
       setNumDrivers(loaded.numDrivers || 1);
       setMaxCapacityKg(loaded.maxCapacityKg || 50);
@@ -861,6 +882,13 @@ export default function App() {
               <Navigation className="w-3.5 h-3.5" />
               Driver Mode
             </button>
+
+            <UndoRedoControls
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={undo}
+              onRedo={redo}
+            />
 
             <button
               type="button"
