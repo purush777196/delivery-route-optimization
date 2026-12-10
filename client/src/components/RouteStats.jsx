@@ -37,6 +37,7 @@ import EodReportModal from './EodReportModal';
 import UnitEconomicsModal from './UnitEconomicsModal';
 import HourlyWorkloadCard from './HourlyWorkloadCard';
 import DriverLeaderboardModal from './DriverLeaderboardModal';
+import DispatchHistoryModal from './DispatchHistoryModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -459,6 +460,12 @@ export default function RouteStats({
 
       {/* Driver Performance Leaderboard & Efficiency Scorecard */}
       <DriverLeaderboardModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Historical Dispatch Run Archive & Multi-Day Trends */}
+      <DispatchHistoryModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
