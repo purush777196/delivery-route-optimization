@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUp,
   History,
   Loader2,
   Navigation,
@@ -236,6 +237,8 @@ function findClosestProgress(metrics, lat, lng) {
 
 export default function App() {
   const [stops, setStops] = useState(DEMO_STOPS);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
+  const planningScrollRef = useRef(null);
   const [originalStopsSnapshot, setOriginalStopsSnapshot] = useState(DEMO_STOPS);
   const [optimizedRoute, setOptimizedRoute] = useState(null);
   const [focusedStop, setFocusedStop] = useState(null);
@@ -1099,7 +1102,7 @@ export default function App() {
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col lg:flex-row bg-slate-950 text-slate-100">
       {/* Left Control Sidebar */}
-      <aside className="w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
+      <aside className="relative w-full lg:w-[440px] xl:w-[470px] shrink-0 h-[54vh] lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950 z-10">
         {/* Brand Header */}
         <header className="px-4 py-3 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2 bg-slate-900/40">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1244,7 +1247,11 @@ export default function App() {
           />
         ) : (
           /* Scrollable Planning Workspace */
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div
+            ref={planningScrollRef}
+            className="flex-1 overflow-y-auto p-4 space-y-4"
+            onScroll={(event) => setShowScrollToTop(event.currentTarget.scrollTop > 120)}
+          >
             {error && (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
@@ -1446,6 +1453,16 @@ export default function App() {
               onDeleteDepot={handleDeleteDepot}
             />
           </div>
+        )}
+        {showScrollToTop && (
+          <button
+            type="button"
+            onClick={() => planningScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Scroll to top"
+            className="absolute bottom-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-900/95 text-slate-200 shadow-lg shadow-black/30 transition-colors hover:bg-slate-800 hover:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          </button>
         )}
       </aside>
 
