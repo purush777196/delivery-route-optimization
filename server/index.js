@@ -4,6 +4,7 @@ import routeApi from './routes/routeApi.js';
 import dispatchRunsApi from './routes/dispatchRuns.js';
 import podLogsApi from './routes/podLogs.js';
 import addressBookApi from './routes/addressBook.js';
+import fleetRosterApi from './routes/fleetRoster.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
@@ -15,6 +16,7 @@ app.use('/api', routeApi);
 app.use('/api/dispatch-runs', dispatchRunsApi);
 app.use('/api/pod-logs', podLogsApi);
 app.use('/api/address-book', addressBookApi);
+app.use('/api/fleet-roster', fleetRosterApi);
 
 app.use((err, _req, res, _next) => {
   console.error('Unhandled server error:', err);
