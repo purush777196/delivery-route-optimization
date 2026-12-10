@@ -21,6 +21,7 @@ import FleetCostCard from './FleetCostCard';
 import DriverBreakCard from './DriverBreakCard';
 import CompatibilityCheckCard from './CompatibilityCheckCard';
 import EvRangeCard from './EvRangeCard';
+import LoadingManifestModal from './LoadingManifestModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -28,6 +29,7 @@ import { calculateFleetCostAndEmissions } from '../utils/fleetCostEstimator';
 import { scheduleDriverBreaks } from '../utils/breakScheduler';
 import { checkFleetCompatibility } from '../utils/vehicleCompatibility';
 import { estimateEvFleetRange } from '../utils/evRangeEstimator';
+import { buildLoadingManifest } from '../utils/loadingManifest';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -149,6 +151,12 @@ export default function RouteStats({
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     { fullRangeKm, reserveBufferPct }
+  );
+
+  const loadingManifest = buildLoadingManifest(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    getVehicleProfile
   );
 
   return (
@@ -365,6 +373,12 @@ export default function RouteStats({
         reserveBufferPct={reserveBufferPct}
         onChangeFullRange={setFullRangeKm}
         onChangeReserveBuffer={setReserveBufferPct}
+      />
+
+      {/* Loading Manifest Modal */}
+      <LoadingManifestModal
+        manifest={loadingManifest}
+        optimizedRoute={optimizedRoute}
       />
 
       {/* Routing source & Save form */}
