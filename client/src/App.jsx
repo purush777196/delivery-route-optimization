@@ -11,6 +11,7 @@ import {
   Scale,
   Truck,
   Users,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import MapView from './components/MapView';
@@ -29,6 +30,8 @@ import { validateRouteStops } from './utils/stopValidator';
 import PreFlightCheckCard from './components/PreFlightCheckCard';
 import VehicleProfileSelector from './components/VehicleProfileSelector';
 import DriverRosterModal from './components/DriverRosterModal';
+import MaintenanceTrackerModal from './components/MaintenanceTrackerModal';
+import useVehicleMaintenance from './hooks/useVehicleMaintenance';
 import { VEHICLE_PROFILES, getVehicleProfile } from './utils/vehicleProfiles';
 import {
   deleteDepot as apiDeleteDepot,
@@ -302,6 +305,14 @@ export default function App() {
     resetRoster,
     getDriverByIndex,
   } = useDriverRoster();
+
+  const {
+    records: maintenanceRecords,
+    updateRecord,
+    logRouteMileage,
+    markServiced,
+    getMaintenanceStatus,
+  } = useVehicleMaintenance(driverRoster);
 
   const [showDriverRoster, setShowDriverRoster] = useState(false);
 
@@ -1160,6 +1171,14 @@ export default function App() {
               <User className="w-3.5 h-3.5 text-emerald-400" />
               Drivers
             </button>
+            <MaintenanceTrackerModal
+              driverRoster={driverRoster}
+              optimizedRoute={optimizedRoute}
+              getMaintenanceStatus={getMaintenanceStatus}
+              updateRecord={updateRecord}
+              logRouteMileage={logRouteMileage}
+              markServiced={markServiced}
+            />
             <button
               type="button"
               onClick={handleToggleDriverMode}
