@@ -1177,9 +1177,19 @@ export default function App() {
   );
 
   const deliveryStops = stops.filter((stop) => !stop.isDepot);
+  const deliveryStatusCounts = deliveryStops.reduce(
+    (counts, stop) => {
+      const status = stop.status || 'Pending';
+      if (status in counts) counts[status] += 1;
+      return counts;
+    },
+    { Pending: 0, Delivered: 0, Skipped: 0 }
+  );
+  const deliveryStatusPercent = (count) =>
+    deliveryStops.length ? (count / deliveryStops.length) * 100 : 0;
   const deliveryCompletionPercent = deliveryStops.length
     ? Math.round(
-        (deliveryStops.filter((stop) => stop.status === 'Delivered').length / deliveryStops.length) * 100
+        (deliveryStatusCounts.Delivered / deliveryStops.length) * 100
       )
     : 0;
   const totalRouteDistanceKm = Number(optimizedRoute?.totalDistanceKm);
@@ -1321,7 +1331,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <span className="text-sm font-medium text-slate-300">Delivered Stops</span>
             <span className="text-2xl font-bold tracking-tight text-slate-100">
-              {stops.filter((stop) => !stop.isDepot && stop.status === 'Delivered').length}
+              {deliveryStatusCounts.Delivered}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
@@ -1333,14 +1343,49 @@ export default function App() {
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <span className="text-sm font-medium text-slate-300">Pending Deliveries</span>
             <span className="text-2xl font-bold tracking-tight text-slate-100">
-              {stops.filter((stop) => !stop.isDepot && stop.status === 'Pending').length}
+              {deliveryStatusCounts.Pending}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <span className="text-sm font-medium text-slate-300">Skipped Stops</span>
             <span className="text-2xl font-bold tracking-tight text-slate-100">
-              {stops.filter((stop) => !stop.isDepot && stop.status === 'Skipped').length}
+              {deliveryStatusCounts.Skipped}
             </span>
+          </div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <h2 className="text-sm font-medium text-slate-300">Delivery Status Distribution</h2>
+            <div
+              className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800"
+              role="img"
+              aria-label={`Delivery status distribution: ${deliveryStatusCounts.Pending} pending, ${deliveryStatusCounts.Delivered} delivered, ${deliveryStatusCounts.Skipped} skipped`}
+            >
+              <div
+                className="h-full bg-slate-500 transition-[width]"
+                style={{ width: `${deliveryStatusPercent(deliveryStatusCounts.Pending)}%` }}
+              />
+              <div
+                className="h-full bg-emerald-500 transition-[width]"
+                style={{ width: `${deliveryStatusPercent(deliveryStatusCounts.Delivered)}%` }}
+              />
+              <div
+                className="h-full bg-amber-500 transition-[width]"
+                style={{ width: `${deliveryStatusPercent(deliveryStatusCounts.Skipped)}%` }}
+              />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-slate-500" aria-hidden="true" />
+                Pending <span className="font-semibold text-slate-200">{deliveryStatusCounts.Pending}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                Delivered <span className="font-semibold text-slate-200">{deliveryStatusCounts.Delivered}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                Skipped <span className="font-semibold text-slate-200">{deliveryStatusCounts.Skipped}</span>
+              </span>
+            </div>
           </div>
         </section>
 
