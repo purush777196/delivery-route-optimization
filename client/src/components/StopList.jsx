@@ -48,6 +48,7 @@ const DRIVER_BADGE_COLORS = [
   'bg-pink-500/20 text-pink-300 border-pink-500/35',
   'bg-violet-500/20 text-violet-300 border-violet-500/35',
 ];
+const STOP_SEARCH_STORAGE_KEY = 'routeflow-stop-search-query';
 
 export default function StopList({
   stops,
@@ -76,7 +77,20 @@ export default function StopList({
   onDeleteDepot,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
-  const [filters, setFilters] = useState(DEFAULT_FILTER_STATE);
+  const [filters, setFilters] = useState(() => {
+    try {
+      const savedQuery =
+        typeof window === 'undefined'
+          ? null
+          : window.localStorage.getItem(STOP_SEARCH_STORAGE_KEY);
+      return {
+        ...DEFAULT_FILTER_STATE,
+        searchQuery: typeof savedQuery === 'string' ? savedQuery : '',
+      };
+    } catch {
+      return DEFAULT_FILTER_STATE;
+    }
+  });
   const [selectedStopIds, setSelectedStopIds] = useState([]);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
@@ -91,6 +105,19 @@ export default function StopList({
   const [showFrequentPicker, setShowFrequentPicker] = useState(false);
   const containerRef = useRef(null);
   const frequentPickerAnchorRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined') return;
+      if (filters.searchQuery) {
+        window.localStorage.setItem(STOP_SEARCH_STORAGE_KEY, filters.searchQuery);
+      } else {
+        window.localStorage.removeItem(STOP_SEARCH_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore unavailable storage; search filtering remains usable.
+    }
+  }, [filters.searchQuery]);
 
   const { frequentStops, loaded: frequentLoaded, addFrequentStop, removeFrequentStop } = useFrequentStops();
 
