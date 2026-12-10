@@ -1332,6 +1332,24 @@ export default function App() {
             />
 
             {/* Stop Search, Constraints & Sequence List */}
+            <div
+              role="group"
+              aria-label="Delivery status legend"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-[10px] font-medium text-slate-300"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-500" aria-hidden="true" />
+                Pending
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                Delivered
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                Skipped
+              </span>
+            </div>
             <StopList
               stops={stops}
               optimizedStopOrder={Boolean(optimizedRoute)}
