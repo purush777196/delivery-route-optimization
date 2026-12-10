@@ -38,6 +38,7 @@ import UnitEconomicsModal from './UnitEconomicsModal';
 import HourlyWorkloadCard from './HourlyWorkloadCard';
 import DriverLeaderboardModal from './DriverLeaderboardModal';
 import DispatchHistoryModal from './DispatchHistoryModal';
+import OtpVarianceModal from './OtpVarianceModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -492,6 +493,12 @@ export default function RouteStats({
 
       {/* Historical Dispatch Run Archive & Multi-Day Trends */}
       <DispatchHistoryModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* OTP Audit & ETA Variance */}
+      <OtpVarianceModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
