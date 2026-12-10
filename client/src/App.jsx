@@ -22,10 +22,12 @@ import UndoRedoControls from './components/UndoRedoControls';
 import DraftRecoveryBanner from './components/DraftRecoveryBanner';
 import useStopHistory from './hooks/useStopHistory';
 import useDraftRecovery from './hooks/useDraftRecovery';
+import useDriverRoster from './hooks/useDriverRoster';
 import { mergeDuplicateStops } from './utils/geoUtils';
 import { validateRouteStops } from './utils/stopValidator';
 import PreFlightCheckCard from './components/PreFlightCheckCard';
 import VehicleProfileSelector from './components/VehicleProfileSelector';
+import DriverRosterModal from './components/DriverRosterModal';
 import { VEHICLE_PROFILES, getVehicleProfile } from './utils/vehicleProfiles';
 import {
   deleteDepot as apiDeleteDepot,
@@ -286,6 +288,19 @@ export default function App() {
     clearDraft,
     dismissBanner,
   } = useDraftRecovery(stops, optimizedRoute);
+
+  // Driver Roster
+  const {
+    drivers: driverRoster,
+    loaded: rosterLoaded,
+    updateDriver,
+    addDriver,
+    removeDriver,
+    resetRoster,
+    getDriverByIndex,
+  } = useDriverRoster();
+
+  const [showDriverRoster, setShowDriverRoster] = useState(false);
 
   const handleRestoreDraft = useCallback(() => {
     const draftStops = restoreDraft();
@@ -1113,6 +1128,15 @@ export default function App() {
             <JsonBackupButtons stops={stops} settings={{ roundTrip, optimizeBy, numDrivers, maxCapacityKg, vehicleProfileId }} onImportRoute={handleImportJsonRoute} />
             <button
               type="button"
+              onClick={() => setShowDriverRoster(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-700 hover:text-slate-100 transition-colors cursor-pointer"
+              aria-label="Manage driver roster"
+            >
+              <User className="w-3.5 h-3.5 text-emerald-400" />
+              Drivers
+            </button>
+            <button
+              type="button"
               onClick={handleToggleDriverMode}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                 driverMode
@@ -1196,6 +1220,8 @@ export default function App() {
               stopSimulation();
               setDriverMode(false);
             }}
+            driverRoster={driverRoster}
+            getDriverByIndex={getDriverByIndex}
           />
         ) : (
           /* Scrollable Planning Workspace */
@@ -1414,6 +1440,17 @@ export default function App() {
         loading={historyLoading}
         onLoadRoute={handleLoadSavedRoute}
         onDeleteRoute={handleDeleteSavedRoute}
+      />
+
+      {/* Driver Roster Modal */}
+      <DriverRosterModal
+        drivers={driverRoster}
+        onUpdateDriver={updateDriver}
+        onAddDriver={addDriver}
+        onRemoveDriver={removeDriver}
+        onResetRoster={resetRoster}
+        isOpen={showDriverRoster}
+        onClose={() => setShowDriverRoster(false)}
       />
     </div>
   );

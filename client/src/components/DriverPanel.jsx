@@ -27,6 +27,8 @@ export default function DriverPanel({
   onResetSim,
   onChangeSimSpeed,
   onExitDriverMode,
+  driverRoster = [],
+  getDriverByIndex = (i) => ({ name: `Driver ${i + 1}`, phone: '' }),
 }) {
   if (!optimizedRoute) return null;
 
@@ -48,6 +50,10 @@ export default function DriverPanel({
 
   const activeDriver =
     drivers.find((d) => d.driverIndex === selectedDriverIndex) || drivers[0];
+
+  const rosterDriver = getDriverByIndex(selectedDriverIndex);
+  const displayName = rosterDriver?.name || activeDriver.name;
+  const displayPhone = rosterDriver?.phone;
 
   const driverStops = activeDriver?.stops || [];
   const deliveryStops = driverStops.filter((s) => !s.isDepot);
@@ -127,8 +133,13 @@ export default function DriverPanel({
                 style={{ backgroundColor: activeDriver.color || '#10b981' }}
               />
               <span className="text-sm font-bold text-slate-100">
-                {activeDriver.name}
+                {displayName}
               </span>
+              {displayPhone && (
+                <span className="text-xs text-slate-400 font-normal ml-1">
+                  ({displayPhone})
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span className="inline-flex items-center gap-1">
