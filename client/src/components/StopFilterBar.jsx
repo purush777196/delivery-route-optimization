@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Flame, RotateCcw, Search, StickyNote, X } from 'lucide-react';
 
 export const FILTER_TIME_WINDOWS = [
@@ -134,6 +135,28 @@ export default function StopFilterBar({
   totalCount,
 }) {
   const { searchQuery, priorityOnly, hasNotes, timeWindow, sortBy } = filters;
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key !== '/') return;
+
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      ) {
+        return;
+      }
+
+      if (!searchInputRef.current) return;
+      event.preventDefault();
+      searchInputRef.current.focus();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const hasActiveFilter =
     searchQuery.trim() !== '' ||
@@ -151,11 +174,17 @@ export default function StopFilterBar({
         <div className="relative flex-1 min-w-[150px]">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) =>
               onChangeFilters({ ...filters, searchQuery: e.target.value })
             }
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && searchQuery) {
+                onChangeFilters({ ...filters, searchQuery: '' });
+              }
+            }}
             placeholder="Filter stops by name or notes..."
             aria-label="Filter stops"
             className="w-full rounded-lg border border-slate-700/80 bg-slate-950/90 pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"

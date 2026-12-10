@@ -6,11 +6,13 @@ import {
   BookmarkPlus,
   Check,
   Clock,
+  Copy,
   Flame,
   GitMerge,
   GripVertical,
   Loader2,
   MapPin,
+  Plus,
   Scale,
   Search,
   Sparkles,
@@ -21,6 +23,8 @@ import {
 } from 'lucide-react';
 import { geocodeAddress } from '../services/api';
 import { findDuplicateStops } from '../utils/geoUtils';
+import { downloadStopsCsv } from '../utils/stopCsvExport';
+import { getGoogleMapsDirectionsUrl } from '../utils/googleMaps';
 import CsvImporterModal from './CsvImporterModal';
 import SavedDepotsModal from './SavedDepotsModal';
 import BatchActionsBar from './BatchActionsBar';
@@ -31,6 +35,7 @@ import StopFilterBar, {
 } from './StopFilterBar';
 import FrequentStopsPicker from './FrequentStopsPicker';
 import useFrequentStops from '../hooks/useFrequentStops';
+import StopTagSelector from './StopTagSelector';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -46,6 +51,7 @@ const DRIVER_BADGE_COLORS = [
   'bg-pink-500/20 text-pink-300 border-pink-500/35',
   'bg-violet-500/20 text-violet-300 border-violet-500/35',
 ];
+const STOP_SEARCH_STORAGE_KEY = 'routeflow-stop-search-query';
 
 export default function StopList({
   stops,
@@ -64,6 +70,8 @@ export default function StopList({
   onApplySort,
   onBatchUpdateStops,
   onBatchRemoveStops,
+  onDuplicateStops,
+  onUpdateStopStatus,
   onMergeDuplicates,
   savedDepots = [],
   depotsLoading = false,
@@ -74,8 +82,26 @@ export default function StopList({
   onDeleteDepot,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
-  const [filters, setFilters] = useState(DEFAULT_FILTER_STATE);
+  const [filters, setFilters] = useState(() => {
+    try {
+      const savedQuery =
+        typeof window === 'undefined'
+          ? null
+          : window.localStorage.getItem(STOP_SEARCH_STORAGE_KEY);
+      return {
+        ...DEFAULT_FILTER_STATE,
+        searchQuery: typeof savedQuery === 'string' ? savedQuery : '',
+      };
+    } catch {
+      return DEFAULT_FILTER_STATE;
+    }
+  });
   const [selectedStopIds, setSelectedStopIds] = useState([]);
+  const [resettingPending, setResettingPending] = useState(false);
+  const [markingSkipped, setMarkingSkipped] = useState(false);
+  const [markingDelivered, setMarkingDelivered] = useState(false);
+  const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
+  const [copyFeedback, setCopyFeedback] = useState(null);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
   const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
@@ -89,6 +115,29 @@ export default function StopList({
   const [showFrequentPicker, setShowFrequentPicker] = useState(false);
   const containerRef = useRef(null);
   const frequentPickerAnchorRef = useRef(null);
+  const copyFeedbackTimeoutRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (copyFeedbackTimeoutRef.current) {
+        clearTimeout(copyFeedbackTimeoutRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined') return;
+      if (filters.searchQuery) {
+        window.localStorage.setItem(STOP_SEARCH_STORAGE_KEY, filters.searchQuery);
+      } else {
+        window.localStorage.removeItem(STOP_SEARCH_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore unavailable storage; search filtering remains usable.
+    }
+  }, [filters.searchQuery]);
 
   const { frequentStops, loaded: frequentLoaded, addFrequentStop, removeFrequentStop } = useFrequentStops();
 
@@ -174,6 +223,24 @@ export default function StopList({
     filters.sortBy === 'current';
 
   const selectedSet = useMemo(() => new Set(selectedStopIds), [selectedStopIds]);
+  const eligiblePendingResetStops = useMemo(
+    () =>
+      stops.filter(
+        (stop) =>
+          !stop.isDepot &&
+          (stop.status === 'Delivered' || stop.status === 'Skipped') &&
+          selectedSet.has(stop.id)
+      ),
+    [stops, selectedSet]
+  );
+  const eligibleSkippedStops = useMemo(
+    () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Skipped' && selectedSet.has(stop.id)),
+    [stops, selectedSet]
+  );
+  const eligibleSelectedStops = useMemo(
+    () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Delivered' && selectedSet.has(stop.id)),
+    [stops, selectedSet]
+  );
   const selectableIds = useMemo(
     () => displayedEntries.filter((e) => !e.stop.isDepot).map((e) => e.stop.id),
     [displayedEntries]
@@ -189,10 +256,15 @@ export default function StopList({
 
   const handleToggleSelectAll = () => {
     if (allSelected) {
-      setSelectedStopIds([]);
+      const visibleIds = new Set(selectableIds);
+      setSelectedStopIds((prev) => prev.filter((id) => !visibleIds.has(id)));
     } else {
       setSelectedStopIds((prev) => Array.from(new Set([...prev, ...selectableIds])));
     }
+  };
+
+  const handleSelectAllFiltered = () => {
+    setSelectedStopIds((prev) => Array.from(new Set([...prev, ...selectableIds])));
   };
 
   const handleBatchPatch = (patch) => {
@@ -213,6 +285,140 @@ export default function StopList({
     }
     setSelectedStopIds([]);
   };
+
+  const handleDuplicateSelectedStops = () => {
+    const selectedDeliveryStops = stops.filter(
+      (stop) => !stop.isDepot && selectedSet.has(stop.id)
+    );
+    if (selectedDeliveryStops.length > 0) onDuplicateStops(selectedDeliveryStops);
+  };
+
+  const handleResetSelectedToPending = async () => {
+    if (
+      resettingPending ||
+      eligiblePendingResetStops.length === 0 ||
+      !onUpdateStopStatus
+    ) {
+      return;
+    }
+
+    setResettingPending(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligiblePendingResetStops) {
+      try {
+        if (await onUpdateStopStatus(stop, 'Pending')) successCount += 1;
+      } catch {
+        // Continue updating the remaining selected stops.
+      }
+    }
+
+    const failedCount = eligiblePendingResetStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligiblePendingResetStops.length} stops reset to Pending; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Reset ${successCount} stop${successCount === 1 ? '' : 's'} to Pending.`,
+          }
+    );
+    setResettingPending(false);
+  };
+
+  const handleMarkSelectedSkipped = async () => {
+    if (markingSkipped || eligibleSkippedStops.length === 0 || !onUpdateStopStatus) return;
+
+    setMarkingSkipped(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligibleSkippedStops) {
+      try {
+        if (await onUpdateStopStatus(stop, 'Skipped')) successCount += 1;
+      } catch {
+        // Continue so other selected stops can still be updated.
+      }
+    }
+
+    const failedCount = eligibleSkippedStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligibleSkippedStops.length} stops marked Skipped; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Marked ${successCount} stop${successCount === 1 ? '' : 's'} as Skipped.`,
+          }
+    );
+    setMarkingSkipped(false);
+  };
+
+  const handleMarkSelectedDelivered = async () => {
+    if (markingDelivered || eligibleSelectedStops.length === 0 || !onUpdateStopStatus) return;
+
+    setMarkingDelivered(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligibleSelectedStops) {
+      try {
+        if (await onUpdateStopStatus(stop, 'Delivered')) successCount += 1;
+      } catch {
+        // Continue so other selected stops can still be updated.
+      }
+    }
+
+    const failedCount = eligibleSelectedStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligibleSelectedStops.length} stops marked Delivered; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Marked ${successCount} stop${successCount === 1 ? '' : 's'} as Delivered.`,
+          }
+    );
+    setMarkingDelivered(false);
+  };
+
+  const handleExportSelected = () => {
+    const selectedStops = stops.filter(
+      (stop) => !stop.isDepot && selectedSet.has(stop.id)
+    );
+    if (selectedStops.length === 0) return;
+    downloadStopsCsv(selectedStops, 'selected-stops.csv');
+  };
+
+  const handleCopyText = async (stop, text, kind) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyFeedback({ stopId: stop.id, kind, status: 'success' });
+    } catch {
+      setCopyFeedback({ stopId: stop.id, kind, status: 'error' });
+    }
+
+    if (copyFeedbackTimeoutRef.current) {
+      clearTimeout(copyFeedbackTimeoutRef.current);
+    }
+    copyFeedbackTimeoutRef.current = setTimeout(
+      () => setCopyFeedback(null),
+      1800
+    );
+  };
+
+  const handleCopyCoordinates = (stop) =>
+    handleCopyText(stop, `${stop.lat}, ${stop.lng}`, 'coordinates');
+
+  const handleCopyStopName = (stop) => handleCopyText(stop, stop.label, 'name');
+  const handleCopyAddress = (stop) => handleCopyText(stop, stop.address, 'address');
 
   const handleApplySort = () => {
     if (!onApplySort || filters.sortBy === 'current') return;
@@ -499,6 +705,18 @@ export default function StopList({
         />
       )}
 
+      {selectedStopIds.length === 0 && selectableIds.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleSelectAllFiltered}
+            className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition-colors hover:bg-sky-500/20 cursor-pointer"
+          >
+            Select All Filtered
+          </button>
+        </div>
+      )}
+
       {selectedStopIds.length > 0 && (
         <BatchActionsBar
           selectedCount={selectedStopIds.length}
@@ -509,6 +727,18 @@ export default function StopList({
           onRemovePriority={() => handleBatchPatch({ priority: 'normal' })}
           onSetTimeWindow={(timeWindow) => handleBatchPatch({ timeWindow })}
           onSetWeight={(weightKg) => handleBatchPatch({ weightKg })}
+          eligiblePendingResetCount={eligiblePendingResetStops.length}
+          resettingPending={resettingPending}
+          bulkStatusNotice={bulkStatusNotice}
+          onResetSelectedToPending={handleResetSelectedToPending}
+          eligibleSkippedCount={eligibleSkippedStops.length}
+          markingSkipped={markingSkipped}
+          onMarkSelectedSkipped={handleMarkSelectedSkipped}
+          eligibleDeliveredCount={eligibleSelectedStops.length}
+          markingDelivered={markingDelivered}
+          onMarkSelectedDelivered={handleMarkSelectedDelivered}
+          onDuplicateSelected={handleDuplicateSelectedStops}
+          onExportSelected={handleExportSelected}
           onDeleteSelected={handleBatchDelete}
           onClearSelection={() => setSelectedStopIds([])}
         />
@@ -542,6 +772,9 @@ export default function StopList({
               DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
             const isSelected = !stop.isDepot && selectedSet.has(stop.id);
             const isDuplicate = !stop.isDepot && duplicateInfo.duplicateIndices.has(idx);
+            const mapsUrl = stop.isDepot
+              ? null
+              : getGoogleMapsDirectionsUrl(stop.lat, stop.lng);
             const dupReason = duplicateInfo.reasonsByIndex.get(idx);
             const isDraggable = canReorderStops && !stop.isDepot && idx > 0;
             const isDragging = draggedIdx === idx;
@@ -629,6 +862,38 @@ export default function StopList({
                       <span className="text-xs font-semibold text-slate-100 truncate">
                         {stop.label}
                       </span>
+                      {!stop.isDepot && typeof stop.label === 'string' && stop.label.trim() && (
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'name' && (
+                            <span
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
+                              className={`text-[10px] ${
+                                copyFeedback.status === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                              }`}
+                            >
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied!'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyStopName(stop);
+                            }}
+                            aria-label={`Copy name for ${stop.label}`}
+                            title="Copy stop name"
+                            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                          >
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'name' &&
+                            copyFeedback.status === 'success' ? (
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
                       {stop.isDepot && (
                         <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
                           Depot
@@ -667,9 +932,77 @@ export default function StopList({
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                      {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
-                    </p>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                      <p className="min-w-0 flex-1 truncate text-[11px] text-slate-400">
+                        {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
+                      </p>
+                      {!stop.isDepot && typeof stop.address === 'string' && stop.address.trim() && (
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'address' && (
+                            <span
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
+                              className={`text-[10px] ${
+                                copyFeedback.status === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                              }`}
+                            >
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied!'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyAddress(stop);
+                            }}
+                            aria-label={`Copy address for ${stop.label}`}
+                            title="Copy address"
+                            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                          >
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'address' &&
+                            copyFeedback.status === 'success' ? (
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
+                      {!stop.isDepot && mapsUrl && (
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'coordinates' && (
+                            <span
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
+                              className={`text-[10px] ${
+                                copyFeedback.status === 'error'
+                                  ? 'text-rose-300'
+                                  : 'text-emerald-300'
+                              }`}
+                            >
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyCoordinates(stop);
+                            }}
+                            aria-label={`Copy coordinates for ${stop.label}`}
+                            title="Copy coordinates"
+                            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                          >
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'coordinates' &&
+                            copyFeedback.status === 'success' ? (
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
                     {(stop.deliveryNotes || stop.delivery_notes) && (
                       <p className="text-[10px] text-amber-200/85 mt-0.5 line-clamp-2">
@@ -722,12 +1055,18 @@ export default function StopList({
                       </div>
                     )}
 
-                    {/* Phase 5 Inline Constraints (Weight, Time Window, Priority) */}
+                    {/* Phase 5 Inline Constraints (Weight, Time Window, Priority, Tags) */}
                     {!stop.isDepot && (
                       <div
                         className="mt-2 flex flex-wrap items-center gap-1.5"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <StopTagSelector
+                          tags={stop.tags || []}
+                          stopId={stop.id}
+                          onChange={onUpdateStop}
+                        />
+
                         <label className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1 text-[11px] text-slate-300">
                           <Scale className="w-3 h-3 text-slate-400" />
                           <input
@@ -796,6 +1135,18 @@ export default function StopList({
                     className="flex items-center gap-0.5 shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    {mapsUrl && (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Navigate to ${stop.label} in Google Maps (opens in new tab)`}
+                        title="Navigate to stop in Google Maps"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-sky-500/15 transition-colors"
+                      >
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    )}
                     {!stop.isDepot && (
                       <button
                         type="button"
