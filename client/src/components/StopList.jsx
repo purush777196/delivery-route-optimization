@@ -95,6 +95,7 @@ export default function StopList({
   });
   const [selectedStopIds, setSelectedStopIds] = useState([]);
   const [markingSkipped, setMarkingSkipped] = useState(false);
+  const [markingDelivered, setMarkingDelivered] = useState(false);
   const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
   const [showDepotsModal, setShowDepotsModal] = useState(false);
   const [savingDepotId, setSavingDepotId] = useState(null);
@@ -211,6 +212,10 @@ export default function StopList({
     () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Skipped' && selectedSet.has(stop.id)),
     [stops, selectedSet]
   );
+  const eligibleSelectedStops = useMemo(
+    () => stops.filter((stop) => !stop.isDepot && stop.status !== 'Delivered' && selectedSet.has(stop.id)),
+    [stops, selectedSet]
+  );
   const selectableIds = useMemo(
     () => displayedEntries.filter((e) => !e.stop.isDepot).map((e) => e.stop.id),
     [displayedEntries]
@@ -279,6 +284,36 @@ export default function StopList({
           }
     );
     setMarkingSkipped(false);
+  };
+
+  const handleMarkSelectedDelivered = async () => {
+    if (markingDelivered || eligibleSelectedStops.length === 0 || !onUpdateStopStatus) return;
+
+    setMarkingDelivered(true);
+    setBulkStatusNotice(null);
+    let successCount = 0;
+
+    for (const stop of eligibleSelectedStops) {
+      try {
+        if (await onUpdateStopStatus(stop, 'Delivered')) successCount += 1;
+      } catch {
+        // Continue so other selected stops can still be updated.
+      }
+    }
+
+    const failedCount = eligibleSelectedStops.length - successCount;
+    setBulkStatusNotice(
+      failedCount > 0
+        ? {
+            type: 'error',
+            message: `${successCount} of ${eligibleSelectedStops.length} stops marked Delivered; ${failedCount} failed.`,
+          }
+        : {
+            type: 'success',
+            message: `Marked ${successCount} stop${successCount === 1 ? '' : 's'} as Delivered.`,
+          }
+    );
+    setMarkingDelivered(false);
   };
 
   const handleExportSelected = () => {
@@ -588,6 +623,9 @@ export default function StopList({
           markingSkipped={markingSkipped}
           bulkStatusNotice={bulkStatusNotice}
           onMarkSelectedSkipped={handleMarkSelectedSkipped}
+          eligibleDeliveredCount={eligibleSelectedStops.length}
+          markingDelivered={markingDelivered}
+          onMarkSelectedDelivered={handleMarkSelectedDelivered}
           onExportSelected={handleExportSelected}
           onDeleteSelected={handleBatchDelete}
           onClearSelection={() => setSelectedStopIds([])}

@@ -32,6 +32,9 @@ export default function BatchActionsBar({
   bulkStatusNotice,
   onMarkSelectedSkipped,
   onExportSelected,
+  eligibleDeliveredCount,
+  markingDelivered,
+  onMarkSelectedDelivered,
   onDeleteSelected,
   onClearSelection,
 }) {
@@ -166,6 +169,16 @@ export default function BatchActionsBar({
         >
           <Check className="w-3 h-3" aria-hidden="true" />
           {markingSkipped ? 'Updating…' : 'Mark as Skipped'}
+        </button>
+
+        <button
+          type="button"
+          onClick={onMarkSelectedDelivered}
+          disabled={eligibleDeliveredCount === 0 || markingDelivered}
+          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Check className="w-3 h-3" aria-hidden="true" />
+          {markingDelivered ? 'Updating…' : 'Mark as Delivered'}
         </button>
 
         <button
