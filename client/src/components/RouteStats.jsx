@@ -23,6 +23,7 @@ import CompatibilityCheckCard from './CompatibilityCheckCard';
 import EvRangeCard from './EvRangeCard';
 import LoadingManifestModal from './LoadingManifestModal';
 import WorkloadBalanceCard from './WorkloadBalanceCard';
+import DispatchHandoffModal from './DispatchHandoffModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -365,6 +366,12 @@ export default function RouteStats({
 
       {/* Workload Balance Card */}
       <WorkloadBalanceCard workload={workload} />
+
+      {/* Dispatch Handoff Modal */}
+      <DispatchHandoffModal
+        optimizedRoute={optimizedRoute}
+        driverRoster={optimizedRoute.driverRoster || []}
+      />
 
       {/* Routing source & Save form */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
