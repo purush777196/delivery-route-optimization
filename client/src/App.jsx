@@ -10,6 +10,7 @@ import {
   Route,
   Scale,
   Truck,
+  User,
   Users,
   Wrench,
   Zap,
@@ -31,7 +32,9 @@ import PreFlightCheckCard from './components/PreFlightCheckCard';
 import VehicleProfileSelector from './components/VehicleProfileSelector';
 import DriverRosterModal from './components/DriverRosterModal';
 import MaintenanceTrackerModal from './components/MaintenanceTrackerModal';
+import FleetReadinessBar from './components/FleetReadinessBar';
 import useVehicleMaintenance from './hooks/useVehicleMaintenance';
+import { useDriverAvailability } from './hooks/useDriverAvailability';
 import { VEHICLE_PROFILES, getVehicleProfile } from './utils/vehicleProfiles';
 import {
   deleteDepot as apiDeleteDepot,
@@ -344,6 +347,15 @@ export default function App() {
     markServiced,
     getMaintenanceStatus,
   } = useVehicleMaintenance(driverRoster);
+
+  const {
+    getStatus,
+    setStatus,
+    cycleStatus,
+    getAvailableCount,
+    getStatusConfig,
+    STATUS_ORDER,
+  } = useDriverAvailability();
 
   const [showDriverRoster, setShowDriverRoster] = useState(false);
 
@@ -1361,6 +1373,18 @@ export default function App() {
               draftTimestamp={showRecoveryBanner ? draftTimestamp : null}
               onRestore={handleRestoreDraft}
               onDismiss={dismissBanner}
+            />
+
+            {/* Fleet Readiness Status Board */}
+            <FleetReadinessBar
+              drivers={driverRoster}
+              numDrivers={numDrivers}
+              getStatus={getStatus}
+              setStatus={setStatus}
+              cycleStatus={cycleStatus}
+              getAvailableCount={getAvailableCount}
+              getStatusConfig={getStatusConfig}
+              STATUS_ORDER={STATUS_ORDER}
             />
 
             {/* Fleet & Optimization Settings + Primary CTA */}
