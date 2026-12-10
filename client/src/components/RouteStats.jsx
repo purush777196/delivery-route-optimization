@@ -39,6 +39,7 @@ import HourlyWorkloadCard from './HourlyWorkloadCard';
 import DriverLeaderboardModal from './DriverLeaderboardModal';
 import DispatchHistoryModal from './DispatchHistoryModal';
 import OtpVarianceModal from './OtpVarianceModal';
+import ZonePerformanceModal from './ZonePerformanceModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -475,6 +476,12 @@ export default function RouteStats({
       <OtpVarianceModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Zone & Geographic Sector Performance Analytics */}
+      <ZonePerformanceModal
+        depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
+        driverRoutes={optimizedRoute.drivers || []}
       />
 
       {/* Routing source & Save form */}
