@@ -49,6 +49,7 @@ import PodDbSyncModal from './PodDbSyncModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
+import { downloadStopsCsv } from '../utils/stopCsvExport';
 import { calculateFleetCostAndEmissions } from '../utils/fleetCostEstimator';
 import { scheduleDriverBreaks } from '../utils/breakScheduler';
 import { checkFleetCompatibility } from '../utils/vehicleCompatibility';
@@ -110,35 +111,8 @@ export default function RouteStats({
   };
 
   const handleExportCsv = () => {
-    const header =
-      'Order,Driver,Role,Label,Address,Latitude,Longitude,Weight (kg),Time Window,Status,Leg Distance (km),Leg ETA (min)\n';
-    const rows = optimizedRoute.stops
-      .map((s, idx) => {
-        const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-        return [
-          idx + 1,
-          s.isDepot ? 'All' : `Driver ${(s.driverIndex ?? 0) + 1}`,
-          s.isDepot ? 'Depot' : 'Stop',
-          escapeCsv(s.label),
-          escapeCsv(s.address),
-          s.lat,
-          s.lng,
-          s.weightKg ?? 0,
-          escapeCsv(s.timeWindow || 'Anytime'),
-          escapeCsv(s.status || 'Pending'),
-          s.legDistanceKm ?? 0,
-          s.legDurationMin ?? 0,
-        ].join(',');
-      })
-      .join('\n');
-
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${(optimizedRoute.name || 'delivery-route').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const filename = `${(optimizedRoute.name || 'delivery-route').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+    downloadStopsCsv(optimizedRoute.stops, filename);
   };
 
   const drivers = optimizedRoute.drivers || [];
