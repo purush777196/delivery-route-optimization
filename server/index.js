@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import routeApi from './routes/routeApi.js';
+import dispatchRunsApi from './routes/dispatchRuns.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
@@ -9,6 +10,7 @@ app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 
 app.use('/api', routeApi);
+app.use('/api/dispatch-runs', dispatchRunsApi);
 
 app.use((err, _req, res, _next) => {
   console.error('Unhandled server error:', err);
