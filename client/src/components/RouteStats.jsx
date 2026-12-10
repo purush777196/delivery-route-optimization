@@ -50,6 +50,7 @@ import AddressBookSyncModal from './AddressBookSyncModal';
 import FleetRosterDbModal from './FleetRosterDbModal';
 import RouteBlueprintsModal from './RouteBlueprintsModal';
 import SettlementsDbModal from './SettlementsDbModal';
+import FleetExpensesDbModal from './FleetExpensesDbModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -578,6 +579,12 @@ export default function RouteStats({
 
       {/* Shift Settlements DB Modal (SQLite-backed) */}
       <SettlementsDbModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Fleet Expenses DB Modal (SQLite-backed) */}
+      <FleetExpensesDbModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />

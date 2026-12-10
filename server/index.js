@@ -7,6 +7,7 @@ import addressBookApi from './routes/addressBook.js';
 import fleetRosterApi from './routes/fleetRoster.js';
 import routeBlueprintsApi from './routes/routeBlueprints.js';
 import settlementsApi from './routes/settlements.js';
+import fleetExpensesApi from './routes/fleetExpenses.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
@@ -21,6 +22,7 @@ app.use('/api/address-book', addressBookApi);
 app.use('/api/fleet-roster', fleetRosterApi);
 app.use('/api/route-blueprints', routeBlueprintsApi);
 app.use('/api/settlements', settlementsApi);
+app.use('/api/fleet-expenses', fleetExpensesApi);
 
 app.use((err, _req, res, _next) => {
   console.error('Unhandled server error:', err);
