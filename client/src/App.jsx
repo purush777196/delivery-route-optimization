@@ -1195,6 +1195,7 @@ export default function App() {
     : 0;
   const totalRouteDistanceKm = Number(optimizedRoute?.totalDistanceKm);
   const hasRouteDistance = Number.isFinite(totalRouteDistanceKm);
+  const optimizationMethod = optimizedRoute?.optimizationMethod || 'Not available';
   const optimizedDriverStops = optimizedRoute?.drivers?.length
     ? optimizedRoute.drivers.map((driver) => driver.stops || [])
     : optimizedRoute?.stops
@@ -1349,6 +1350,12 @@ export default function App() {
             <span className="text-sm font-medium text-slate-300">Total Route Distance</span>
             <span className="text-2xl font-bold tracking-tight text-slate-100">
               {hasRouteDistance ? `${totalRouteDistanceKm.toFixed(1)} km` : '—'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <span className="text-sm font-medium text-slate-300">Optimization Method</span>
+            <span className="max-w-[60%] text-right text-sm font-semibold leading-snug text-slate-100">
+              {optimizationMethod}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">

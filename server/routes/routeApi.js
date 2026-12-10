@@ -203,6 +203,15 @@ async function handleOptimize(req, res) {
     const primaryDriver = driverRoutes[0];
     const allRoutingSources = driverRoutes.map((d) => d.routingSource);
     const routingSource = allRoutingSources.every((s) => s === 'osrm') ? 'osrm' : 'fallback';
+    const deliveryStopCount = orderedInput.filter((stop) => !stop.isDepot).length;
+    const optimizationMethod =
+      deliveryStopCount <= 1
+        ? 'Direct Route'
+        : [
+            ...(driverRoutes.length > 1 ? ['Geographic Clustering'] : []),
+            'Nearest Neighbor',
+            '2-opt',
+          ].join(' + ');
 
     const payload = {
       name:
@@ -213,6 +222,7 @@ async function handleOptimize(req, res) {
       roundTrip: Boolean(roundTrip),
       routingSource,
       matrixSource: roadMatrix ? 'osrm-table' : 'haversine',
+      optimizationMethod,
       numDrivers: driverRoutes.length,
       maxCapacityKg: effectiveCapKg,
       totalWeightKg: fleet.totalWeightKg,
