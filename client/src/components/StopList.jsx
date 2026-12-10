@@ -3,9 +3,12 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
+  Check,
   Clock,
   Flame,
   GitMerge,
+  GripVertical,
   Loader2,
   MapPin,
   Scale,
@@ -19,6 +22,7 @@ import {
 import { geocodeAddress } from '../services/api';
 import { findDuplicateStops } from '../utils/geoUtils';
 import CsvImporterModal from './CsvImporterModal';
+import SavedDepotsModal from './SavedDepotsModal';
 
 const TIME_WINDOWS = [
   'Anytime',
@@ -44,13 +48,26 @@ export default function StopList({
   onRemoveStop,
   onSetDepot,
   onMoveStop,
+  onReorderStop,
   onFocusStop,
   onLoadDemo,
   onClearStops,
   onImportCsv,
   onMergeDuplicates,
+  savedDepots = [],
+  depotsLoading = false,
+  onSelectSavedDepot,
+  onSaveCurrentDepot,
+  onSaveDepot,
+  onSetDefaultDepot,
+  onDeleteDepot,
 }) {
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [showDepotsModal, setShowDepotsModal] = useState(false);
+  const [savingDepotId, setSavingDepotId] = useState(null);
+  const [savedDepotFeedbackId, setSavedDepotFeedbackId] = useState(null);
+  const [draggedIdx, setDraggedIdx] = useState(null);
+  const [dragOverIdx, setDragOverIdx] = useState(null);
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -119,8 +136,108 @@ export default function StopList({
     setOpenDropdown(false);
   };
 
+  const handleDragStart = (e, idx) => {
+    if (idx === 0 || stops[idx]?.isDepot) {
+      e.preventDefault();
+      return;
+    }
+    setDraggedIdx(idx);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(idx));
+  };
+
+  const handleDragOver = (e, idx) => {
+    if (draggedIdx === null || idx === 0 || stops[idx]?.isDepot) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverIdx !== idx) {
+      setDragOverIdx(idx);
+    }
+  };
+
+  const handleDragLeave = (e, idx) => {
+    if (!e.currentTarget.contains(e.relatedTarget) && dragOverIdx === idx) {
+      setDragOverIdx(null);
+    }
+  };
+
+  const handleDrop = (e, idx) => {
+    e.preventDefault();
+    const rawFrom = e.dataTransfer.getData('text/plain');
+    const fromIdx = draggedIdx !== null ? draggedIdx : Number(rawFrom);
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+
+    if (
+      !Number.isInteger(fromIdx) ||
+      fromIdx === idx ||
+      fromIdx <= 0 ||
+      idx <= 0 ||
+      stops[fromIdx]?.isDepot ||
+      stops[idx]?.isDepot
+    ) {
+      return;
+    }
+
+    if (onReorderStop) {
+      onReorderStop(fromIdx, idx);
+    }
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+  };
+
+  const currentDepot = stops.find((s) => s.isDepot) || stops[0] || null;
+  const matchedDepot = currentDepot
+    ? savedDepots.find(
+        (d) =>
+          d.name === currentDepot.label &&
+          Math.abs(Number(d.lat) - Number(currentDepot.lat)) < 1e-5 &&
+          Math.abs(Number(d.lng) - Number(currentDepot.lng)) < 1e-5
+      )
+    : null;
+
   return (
     <div className="flex flex-col gap-3">
+      {/* Saved Depots Quick Selector */}
+      <div className="flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/60 px-2.5 py-1.5 text-xs">
+        <Warehouse className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+        <span className="text-[11px] font-semibold text-slate-300 shrink-0">Depots</span>
+        <select
+          aria-label="Load saved depot"
+          value={matchedDepot ? String(matchedDepot.id) : ''}
+          onChange={(e) => {
+            const depotId = Number(e.target.value);
+            const chosen = savedDepots.find((d) => d.id === depotId);
+            if (chosen && onSelectSavedDepot) {
+              onSelectSavedDepot(chosen);
+            }
+          }}
+          disabled={savedDepots.length === 0}
+          className="flex-1 min-w-0 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2 py-1 text-[11px] text-slate-200 focus:border-emerald-500 focus:outline-none disabled:opacity-50 cursor-pointer"
+        >
+          <option value="">
+            {savedDepots.length === 0
+              ? 'No saved depots yet'
+              : `Select saved depot (${savedDepots.length})...`}
+          </option>
+          {savedDepots.map((depot) => (
+            <option key={depot.id} value={String(depot.id)}>
+              {depot.isDefault ? `★ ${depot.name} (Default)` : depot.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => setShowDepotsModal(true)}
+          className="shrink-0 rounded-lg border border-slate-700/80 bg-slate-800/90 hover:bg-slate-700 px-2 py-1 text-[11px] font-medium text-emerald-300 transition-colors cursor-pointer"
+        >
+          Manage
+        </button>
+      </div>
+
       {/* Address Search Box */}
       <div ref={containerRef} className="relative">
         <div className="relative flex items-center">
@@ -262,20 +379,64 @@ export default function StopList({
               DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
             const isDuplicate = !stop.isDepot && duplicateInfo.duplicateIndices.has(idx);
             const dupReason = duplicateInfo.reasonsByIndex.get(idx);
+            const isDraggable = !stop.isDepot && idx > 0;
+            const isDragging = draggedIdx === idx;
+            const isDropTarget =
+              dragOverIdx === idx &&
+              draggedIdx !== null &&
+              draggedIdx !== idx &&
+              !stop.isDepot &&
+              idx > 0;
 
             return (
               <div
                 key={stop.id}
+                draggable={isDraggable}
+                onDragStart={(e) => handleDragStart(e, idx)}
+                onDragOver={(e) => handleDragOver(e, idx)}
+                onDragLeave={(e) => handleDragLeave(e, idx)}
+                onDrop={(e) => handleDrop(e, idx)}
+                onDragEnd={handleDragEnd}
                 onClick={() => onFocusStop(stop)}
                 className={`group rounded-xl border p-2.5 transition-all cursor-pointer ${
                   stop.isDepot
                     ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15'
+                    : isDropTarget
+                    ? `border-blue-400 bg-blue-500/10 ring-2 ring-blue-400/35 ${
+                        draggedIdx > idx ? 'border-t-2 border-t-blue-400' : 'border-b-2 border-b-blue-400'
+                      }`
+                    : isDragging
+                    ? 'border-blue-500/50 bg-slate-900/50 opacity-50'
                     : isDuplicate
                     ? 'border-amber-500/60 bg-amber-500/5 hover:border-amber-400 hover:bg-amber-500/10'
                     : 'border-slate-800 bg-slate-900/80 hover:border-slate-700 hover:bg-slate-900'
                 }`}
               >
-                <div className="flex items-start gap-2.5">
+                <div className="flex items-start gap-2">
+                  {/* Drag Handle (Delivery stops only; Depot stays pinned at 0) */}
+                  {isDraggable ? (
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          onMoveStop(idx, -1);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          onMoveStop(idx, 1);
+                        }
+                      }}
+                      title="Drag to reorder or press Up/Down arrows"
+                      aria-label={`Drag handle for ${stop.label}`}
+                      className="shrink-0 mt-1 p-0.5 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-800 cursor-grab active:cursor-grabbing focus:outline-none focus:ring-1 focus:ring-blue-400"
+                    >
+                      <GripVertical className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <span className="w-5 shrink-0" aria-hidden="true" />
+                  )}
+
                   {/* Sequence Badge */}
                   <div
                     className={`shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold mt-0.5 ${
@@ -350,6 +511,43 @@ export default function StopList({
                       </div>
                     )}
 
+                    {stop.isDepot && (
+                      <div
+                        className="mt-2 flex items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!onSaveCurrentDepot) return;
+                            setSavingDepotId(stop.id);
+                            try {
+                              const saved = await onSaveCurrentDepot(stop);
+                              if (saved) {
+                                setSavedDepotFeedbackId(stop.id);
+                                setTimeout(() => setSavedDepotFeedbackId(null), 2000);
+                              }
+                            } finally {
+                              setSavingDepotId(null);
+                            }
+                          }}
+                          disabled={savingDepotId === stop.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {savingDepotId === stop.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : savedDepotFeedbackId === stop.id ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <BookmarkPlus className="w-3 h-3" />
+                          )}
+                          {savedDepotFeedbackId === stop.id
+                            ? 'Saved!'
+                            : 'Save Current Depot'}
+                        </button>
+                      </div>
+                    )}
+
                     {/* Phase 5 Inline Constraints (Weight, Time Window, Priority) */}
                     {!stop.isDepot && (
                       <div
@@ -363,6 +561,11 @@ export default function StopList({
                             min="0.5"
                             max="500"
                             step="0.5"
+                            draggable
+                            onDragStart={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
                             value={stop.weightKg ?? 2}
                             onChange={(e) =>
                               onUpdateStop(stop.id, {
@@ -432,8 +635,9 @@ export default function StopList({
                     <button
                       type="button"
                       onClick={() => onMoveStop(idx, -1)}
-                      disabled={idx === 0 || (idx === 1 && stops[0]?.isDepot)}
+                      disabled={stop.isDepot || idx === 0 || Boolean(stops[idx - 1]?.isDepot)}
                       title="Move up"
+                      aria-label={`Move ${stop.label} up`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
@@ -443,6 +647,7 @@ export default function StopList({
                       onClick={() => onMoveStop(idx, 1)}
                       disabled={idx === stops.length - 1 || stop.isDepot}
                       title="Move down"
+                      aria-label={`Move ${stop.label} down`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
@@ -467,6 +672,17 @@ export default function StopList({
         onClose={() => setShowCsvModal(false)}
         onImport={onImportCsv}
         existingStops={stops}
+      />
+      <SavedDepotsModal
+        isOpen={showDepotsModal}
+        onClose={() => setShowDepotsModal(false)}
+        depots={savedDepots}
+        loading={depotsLoading}
+        currentDepot={currentDepot}
+        onSelectDepot={onSelectSavedDepot}
+        onSaveDepot={onSaveDepot}
+        onSetDefaultDepot={onSetDefaultDepot}
+        onDeleteDepot={onDeleteDepot}
       />
     </div>
   );
