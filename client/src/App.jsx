@@ -502,6 +502,35 @@ export default function App() {
     setOriginalStopsSnapshot([]);
   };
 
+  const handleImportCsv = (importedStops) => {
+    invalidateOptimization();
+    setStops((prev) => {
+      const next = [
+        ...prev.map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 })),
+        ...importedStops.map((stop) => ({
+          id: makeId(),
+          label: stop.label,
+          address: stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`,
+          lat: Number(stop.lat),
+          lng: Number(stop.lng),
+          isDepot: false,
+          weightKg: Number(stop.weightKg) || 2.0,
+          timeWindow: stop.timeWindow || 'Anytime',
+          status: 'Pending',
+          priority: stop.priority || 'normal',
+          legDistanceKm: 0,
+          legDurationMin: 0,
+        })),
+      ];
+      setOriginalStopsSnapshot(next);
+      return next;
+    });
+    // Trigger map fit by updating fitNonce via MapView
+    setTimeout(() => {
+      // The MapController in MapView will auto-fit when stops.length changes
+    }, 0);
+  };
+
   const handleOptimize = async () => {
     if (stops.length < 2) {
       setError('Add at least 2 stops (1 Depot and 1 Delivery) to optimize.');
@@ -978,6 +1007,7 @@ export default function App() {
               onFocusStop={setFocusedStop}
               onLoadDemo={handleLoadDemo}
               onClearStops={handleClearStops}
+              onImportCsv={handleImportCsv}
             />
           </div>
         )}
