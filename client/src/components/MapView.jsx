@@ -9,22 +9,9 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
-import { Crosshair, Eye, EyeOff, Layers, MapPinPlus } from 'lucide-react';
-
-const TILE_LAYERS = {
-  voyager: {
-    name: 'CARTO Voyager',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  },
-  osm: {
-    name: 'OpenStreetMap',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  },
-};
+import { Crosshair, Eye, EyeOff, MapPinPlus } from 'lucide-react';
+import MapLayerSwitcher from './MapLayerSwitcher';
+import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
   '#10b981',
@@ -169,7 +156,7 @@ export default function MapView({
   onSetDepot,
   onRemoveStop,
 }) {
-  const [tileKey, setTileKey] = useState('voyager');
+  const [tileLayerId, setTileLayerId] = useState(() => getDefaultTileLayer().id);
   const [showOriginal, setShowOriginal] = useState(false);
   const [fitNonce, setFitNonce] = useState(0);
 
@@ -208,7 +195,11 @@ export default function MapView({
     return pts;
   }, [optimizedRoute, originalStops, roundTrip, stops]);
 
-  const tile = TILE_LAYERS[tileKey];
+  const tile = getTileLayer(tileLayerId);
+
+  const handleLayerChange = (newLayerId) => {
+    setTileLayerId(newLayerId);
+  };
 
   return (
     <div className={`relative w-full h-full ${pinMode ? 'cursor-crosshair' : ''}`}>
@@ -218,7 +209,7 @@ export default function MapView({
         className="w-full h-full z-0"
         zoomControl={true}
       >
-        <TileLayer attribution={tile.attribution} url={tile.url} />
+        <TileLayer key={tileLayerId} attribution={tile.attribution} url={tile.url} />
 
         <MapClickHandler enabled={pinMode} onMapClick={onMapClick} />
         <MapController
@@ -409,17 +400,20 @@ export default function MapView({
           {tile.name}
         </button>
 
-        {activeStops.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setFitNonce((n) => n + 1)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-all cursor-pointer"
-            title="Fit all stops in view"
-          >
-            <Crosshair className="w-3.5 h-3.5 text-emerald-400" />
-            Fit
-          </button>
-        )}
+        <>
+          <MapLayerSwitcher tileLayerId={tileLayerId} onChange={handleLayerChange} />
+          {activeStops.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setFitNonce((n) => n + 1)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-all cursor-pointer"
+              title="Fit all stops in view"
+            >
+              <Crosshair className="w-3.5 h-3.5 text-emerald-400" />
+              Fit
+            </button>
+          )}
+        </>
       </div>
 
       {/* Bottom-Left Map Legend */}
