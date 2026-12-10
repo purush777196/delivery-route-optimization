@@ -19,7 +19,9 @@ import HistoryDrawer from './components/HistoryDrawer';
 import DriverPanel from './components/DriverPanel';
 import JsonBackupButtons from './components/JsonBackupButtons';
 import UndoRedoControls from './components/UndoRedoControls';
+import DraftRecoveryBanner from './components/DraftRecoveryBanner';
 import useStopHistory from './hooks/useStopHistory';
+import useDraftRecovery from './hooks/useDraftRecovery';
 import { mergeDuplicateStops } from './utils/geoUtils';
 import {
   deleteDepot as apiDeleteDepot,
@@ -269,6 +271,25 @@ export default function App() {
 
   // Undo/Redo history for stops
   const { pushSnapshot, undo, redo, canUndo, canRedo } = useStopHistory(stops);
+
+  // Autosave Draft Recovery
+  const {
+    draftExists,
+    draftTimestamp,
+    showRecoveryBanner,
+    restoreDraft,
+    clearDraft,
+    dismissBanner,
+  } = useDraftRecovery(stops, optimizedRoute);
+
+  const handleRestoreDraft = useCallback(() => {
+    const draftStops = restoreDraft();
+    if (draftStops) {
+      setStops(draftStops);
+      setOriginalStopsSnapshot(draftStops);
+      pushSnapshot(draftStops);
+    }
+  }, [restoreDraft, pushSnapshot]);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -699,6 +720,7 @@ export default function App() {
   const handleLoadDemo = () => {
     invalidateOptimization();
     setOrderChanged(false);
+    clearDraft();
     const freshDemo = DEMO_STOPS.map((s) => ({ ...s, id: makeId() }));
     setStops(freshDemo);
     setOriginalStopsSnapshot(freshDemo);
@@ -708,6 +730,7 @@ export default function App() {
   const handleClearStops = () => {
     invalidateOptimization();
     setOrderChanged(false);
+    clearDraft();
     setStops([]);
     setOriginalStopsSnapshot([]);
     pushSnapshot([]);
@@ -725,6 +748,7 @@ export default function App() {
 
   const handleImportJsonRoute = ({ stops: importedStops, settings: importedSettings }) => {
     invalidateOptimization();
+    clearDraft();
     setStops(importedStops);
     setOriginalStopsSnapshot(importedStops);
     pushSnapshot(importedStops);
@@ -736,6 +760,7 @@ export default function App() {
 
   const handleImportCsv = (importedStops) => {
     invalidateOptimization();
+    clearDraft();
     setStops((prev) => {
       const next = [
         ...prev.map((s) => ({ ...s, legDistanceKm: 0, legDurationMin: 0 })),
@@ -970,6 +995,7 @@ export default function App() {
         };
       });
 
+      clearDraft();
       setStops(hydratedStops);
       setOriginalStopsSnapshot(hydratedStops);
       pushSnapshot(hydratedStops);
@@ -1154,6 +1180,12 @@ export default function App() {
                 <span>{error}</span>
               </div>
             )}
+
+            <DraftRecoveryBanner
+              draftTimestamp={showRecoveryBanner ? draftTimestamp : null}
+              onRestore={handleRestoreDraft}
+              onDismiss={dismissBanner}
+            />
 
             {/* Fleet & Optimization Settings + Primary CTA */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-3">
