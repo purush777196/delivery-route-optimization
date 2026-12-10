@@ -65,3 +65,29 @@ export async function deleteRoute(id) {
     method: 'DELETE',
   });
 }
+
+export async function fetchDepots() {
+  const data = await request('/depots');
+  return data.depots || [];
+}
+
+export async function saveDepot(depotData) {
+  const data = await request('/depots', {
+    method: 'POST',
+    body: JSON.stringify(depotData),
+  });
+  return data.depot;
+}
+
+export async function setDefaultDepot(id) {
+  const data = await request(`/depots/${id}/default`, {
+    method: 'PATCH',
+  });
+  return data.depot;
+}
+
+export async function deleteDepot(id) {
+  return request(`/depots/${id}`, {
+    method: 'DELETE',
+  });
+}
