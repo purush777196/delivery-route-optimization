@@ -42,6 +42,7 @@ import OtpVarianceModal from './OtpVarianceModal';
 import ZonePerformanceModal from './ZonePerformanceModal';
 import PriorityAnalyticsModal from './PriorityAnalyticsModal';
 import DriverPayoutModal from './DriverPayoutModal';
+import CodLedgerModal from './CodLedgerModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -494,6 +495,12 @@ export default function RouteStats({
 
       {/* Driver Shift Payout, Overtime & Delivery Incentive Calculator */}
       <DriverPayoutModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Cash-on-Delivery Collection & Settlement Ledger */}
+      <CodLedgerModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
