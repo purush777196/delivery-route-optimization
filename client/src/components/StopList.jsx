@@ -23,6 +23,7 @@ import {
 import { geocodeAddress } from '../services/api';
 import { findDuplicateStops } from '../utils/geoUtils';
 import { downloadStopsCsv } from '../utils/stopCsvExport';
+import { getGoogleMapsDirectionsUrl } from '../utils/googleMaps';
 import CsvImporterModal from './CsvImporterModal';
 import SavedDepotsModal from './SavedDepotsModal';
 import BatchActionsBar from './BatchActionsBar';
@@ -660,6 +661,9 @@ export default function StopList({
               DRIVER_BADGE_COLORS[driverIdx % DRIVER_BADGE_COLORS.length];
             const isSelected = !stop.isDepot && selectedSet.has(stop.id);
             const isDuplicate = !stop.isDepot && duplicateInfo.duplicateIndices.has(idx);
+            const mapsUrl = stop.isDepot
+              ? null
+              : getGoogleMapsDirectionsUrl(stop.lat, stop.lng);
             const dupReason = duplicateInfo.reasonsByIndex.get(idx);
             const isDraggable = canReorderStops && !stop.isDepot && idx > 0;
             const isDragging = draggedIdx === idx;
@@ -920,6 +924,18 @@ export default function StopList({
                     className="flex items-center gap-0.5 shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    {mapsUrl && (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Navigate to ${stop.label} in Google Maps (opens in new tab)`}
+                        title="Navigate to stop in Google Maps"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-sky-500/15 transition-colors"
+                      >
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    )}
                     {!stop.isDepot && (
                       <button
                         type="button"
