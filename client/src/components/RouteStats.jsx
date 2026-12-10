@@ -18,10 +18,12 @@ import {
 import FleetUtilizationCard from './FleetUtilizationCard';
 import ShiftComplianceCard from './ShiftComplianceCard';
 import FleetCostCard from './FleetCostCard';
+import DriverBreakCard from './DriverBreakCard';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
 import { calculateFleetCostAndEmissions } from '../utils/fleetCostEstimator';
+import { scheduleDriverBreaks } from '../utils/breakScheduler';
 
 export function formatDuration(minutes) {
   const mins = Math.round(Number(minutes) || 0);
@@ -43,6 +45,8 @@ export default function RouteStats({
   const [mileageKmPerL, setMileageKmPerL] = useState(15);
   const [fuelPriceInr, setFuelPriceInr] = useState(105);
   const [serviceMinutesPerStop, setServiceMinutesPerStop] = useState(5);
+  const [workThresholdMin, setWorkThresholdMin] = useState(240); // 4 hours in minutes
+  const [breakDurationMin, setBreakDurationMin] = useState(30);
 
   if (!optimizedRoute) {
     return (
@@ -121,6 +125,12 @@ export default function RouteStats({
     optimizedRoute.drivers || [],
     optimizedRoute.driverRoster || [],
     getVehicleProfile
+  );
+
+  const breakSchedules = scheduleDriverBreaks(
+    optimizedRoute.drivers || [],
+    optimizedRoute.driverRoster || [],
+    { workThresholdMin, breakDurationMin, serviceMinutesPerStop }
   );
 
   return (
@@ -316,6 +326,15 @@ export default function RouteStats({
         totalCo2Kg={fleetCosts.totalCo2Kg}
         evCo2SavingsKg={fleetCosts.evCo2SavingsKg}
         allElectric={fleetCosts.allElectric}
+      />
+
+      {/* Driver Break Scheduler Card */}
+      <DriverBreakCard
+        breakSchedules={breakSchedules}
+        workThresholdMin={workThresholdMin}
+        breakDurationMin={breakDurationMin}
+        onChangeWorkThreshold={setWorkThresholdMin}
+        onChangeBreakDuration={setBreakDurationMin}
       />
 
       {/* Routing source & Save form */}
