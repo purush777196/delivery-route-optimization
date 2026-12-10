@@ -11,6 +11,7 @@ import {
 import L from 'leaflet';
 import { Crosshair, Eye, EyeOff, MapPinPlus } from 'lucide-react';
 import MapLayerSwitcher from './MapLayerSwitcher';
+import MapFocusControls from './MapFocusControls';
 import { getTileLayer, getDefaultTileLayer } from '../utils/mapTileLayers';
 
 const DRIVER_COLORS = [
@@ -355,6 +356,9 @@ export default function MapView({
             zIndexOffset={1000}
           />
         )}
+
+        {/* Quick-Focus Controls */}
+        <MapFocusControls stops={activeStops} driverRoutes={driverRoutes} />
       </MapContainer>
 
       {/* Top-Right Floating Map Toolbar */}
