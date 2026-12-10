@@ -30,6 +30,7 @@ import SlaComplianceCard from './SlaComplianceCard';
 import RouteGeoExportMenu from './RouteGeoExportMenu';
 import RouteAnomalyCard from './RouteAnomalyCard';
 import RouteScenarioModal from './RouteScenarioModal';
+import LiveDispatchBoardModal from './LiveDispatchBoardModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -438,6 +439,12 @@ export default function RouteStats({
       <RouteScenarioModal
         driverRoutes={optimizedRoute.drivers || []}
         driverRoster={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Live Dispatch Operations Board */}
+      <LiveDispatchBoardModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
       />
 
       {/* Routing source & Save form */}
