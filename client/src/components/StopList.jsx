@@ -160,6 +160,12 @@ export default function StopList({
     () => filterAndSortStops(stops, filters),
     [stops, filters]
   );
+  const canReorderStops =
+    !filters.searchQuery.trim() &&
+    !filters.priorityOnly &&
+    !filters.hasNotes &&
+    !filters.timeWindow &&
+    filters.sortBy === 'current';
 
   const selectedSet = useMemo(() => new Set(selectedStopIds), [selectedStopIds]);
   const selectableIds = useMemo(
@@ -210,7 +216,7 @@ export default function StopList({
   };
 
   const handleDragStart = (e, idx) => {
-    if (idx === 0 || stops[idx]?.isDepot) {
+    if (!canReorderStops || idx === 0 || stops[idx]?.isDepot) {
       e.preventDefault();
       return;
     }
@@ -220,7 +226,7 @@ export default function StopList({
   };
 
   const handleDragOver = (e, idx) => {
-    if (draggedIdx === null || idx === 0 || stops[idx]?.isDepot) return;
+    if (!canReorderStops || draggedIdx === null || idx === 0 || stops[idx]?.isDepot) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (dragOverIdx !== idx) {
@@ -490,8 +496,7 @@ export default function StopList({
             const isSelected = !stop.isDepot && selectedSet.has(stop.id);
             const isDuplicate = !stop.isDepot && duplicateInfo.duplicateIndices.has(idx);
             const dupReason = duplicateInfo.reasonsByIndex.get(idx);
-            const isDraggable =
-              !stop.isDepot && idx > 0 && filters.sortBy === 'current';
+            const isDraggable = canReorderStops && !stop.isDepot && idx > 0;
             const isDragging = draggedIdx === idx;
             const isDropTarget =
               dragOverIdx === idx &&
@@ -758,7 +763,7 @@ export default function StopList({
                       type="button"
                       onClick={() => onMoveStop(idx, -1)}
                       disabled={
-                        filters.sortBy !== 'current' ||
+                        !canReorderStops ||
                         stop.isDepot ||
                         idx === 0 ||
                         Boolean(stops[idx - 1]?.isDepot)
@@ -772,11 +777,7 @@ export default function StopList({
                     <button
                       type="button"
                       onClick={() => onMoveStop(idx, 1)}
-                      disabled={
-                        filters.sortBy !== 'current' ||
-                        idx === stops.length - 1 ||
-                        stop.isDepot
-                      }
+                      disabled={!canReorderStops || idx === stops.length - 1 || stop.isDepot}
                       title="Move down"
                       aria-label={`Move ${stop.label} down`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"

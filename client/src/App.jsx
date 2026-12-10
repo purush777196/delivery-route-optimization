@@ -698,6 +698,9 @@ export default function App() {
   };
 
   const handleApplySort = (sortedStops) => {
+    if (optimizedRoute) {
+      setOrderChanged(true);
+    }
     invalidateOptimization();
     setStops(sortedStops);
     setOriginalStopsSnapshot(sortedStops);
