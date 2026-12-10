@@ -156,6 +156,11 @@ export default function StopFilterBar({
             onChange={(e) =>
               onChangeFilters({ ...filters, searchQuery: e.target.value })
             }
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && searchQuery) {
+                onChangeFilters({ ...filters, searchQuery: '' });
+              }
+            }}
             placeholder="Filter stops by name or notes..."
             aria-label="Filter stops"
             className="w-full rounded-lg border border-slate-700/80 bg-slate-950/90 pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
