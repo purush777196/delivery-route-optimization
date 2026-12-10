@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { formatDuration } from './RouteStats';
 import PreTripChecklistModal from './PreTripChecklistModal';
+import StopPodTracker from './StopPodTracker';
 import { usePreTripChecklist } from '../hooks/usePreTripChecklist';
 import { StopTagBadges } from './StopTagSelector';
 
@@ -205,6 +206,9 @@ export default function DriverPanel({
             </div>
           </div>
         </div>
+
+        {/* Live Delivery Status & POD Tracker */}
+        <StopPodTracker stops={driverStops} />
 
         {/* Simulate Drive Controls */}
         <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3.5 space-y-2.5">
