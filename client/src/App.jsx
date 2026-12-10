@@ -32,8 +32,10 @@ import VehicleProfileSelector from './components/VehicleProfileSelector';
 import DriverRosterModal from './components/DriverRosterModal';
 import MaintenanceTrackerModal from './components/MaintenanceTrackerModal';
 import FleetReadinessBar from './components/FleetReadinessBar';
+import FleetSummaryModal from './components/FleetSummaryModal';
 import useVehicleMaintenance from './hooks/useVehicleMaintenance';
 import { useDriverAvailability } from './hooks/useDriverAvailability';
+import { usePreTripChecklist } from './hooks/usePreTripChecklist';
 import { VEHICLE_PROFILES, getVehicleProfile } from './utils/vehicleProfiles';
 import {
   deleteDepot as apiDeleteDepot,
@@ -322,6 +324,8 @@ export default function App() {
     getStatusConfig,
     STATUS_ORDER,
   } = useDriverAvailability();
+
+  const { isCleared: isPreTripCleared } = usePreTripChecklist();
 
   const [showDriverRoster, setShowDriverRoster] = useState(false);
 
@@ -1165,6 +1169,14 @@ export default function App() {
               updateRecord={updateRecord}
               logRouteMileage={logRouteMileage}
               markServiced={markServiced}
+            />
+            <FleetSummaryModal
+              drivers={driverRoster}
+              driverRoutes={optimizedRoute?.drivers || []}
+              getVehicleProfile={getVehicleProfile}
+              getDriverStatus={getStatus}
+              getMaintenanceStatus={getMaintenanceStatus}
+              isPreTripCleared={isPreTripCleared}
             />
             <button
               type="button"
