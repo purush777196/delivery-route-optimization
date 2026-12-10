@@ -6,6 +6,7 @@ import {
   History,
   Loader2,
   Navigation,
+  RefreshCw,
   RotateCcw,
   Route,
   Scale,
@@ -303,6 +304,7 @@ export default function App() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [savedDepots, setSavedDepots] = useState([]);
   const [depotsLoading, setDepotsLoading] = useState(false);
+  const [dashboardRefreshing, setDashboardRefreshing] = useState(false);
   const stopsRef = useRef(stops);
   const autoAppliedDefaultDepotRef = useRef(false);
 
@@ -407,6 +409,16 @@ export default function App() {
       setDepotsLoading(false);
     }
   }, []);
+
+  const handleDashboardRefresh = useCallback(async () => {
+    if (dashboardRefreshing) return;
+    setDashboardRefreshing(true);
+    try {
+      await Promise.all([loadHistory(), loadDepots()]);
+    } finally {
+      setDashboardRefreshing(false);
+    }
+  }, [dashboardRefreshing, loadHistory, loadDepots]);
 
   useEffect(() => {
     loadHistory();
@@ -1240,13 +1252,26 @@ export default function App() {
             <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
               <Truck className="w-5 h-5 text-slate-950" />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-100 truncate">
-                Fleet Manager Dashboard
-              </h1>
-              <p className="text-[11px] text-slate-400 truncate">
-                Monitor vehicles, drivers, and fleet operations.
-              </p>
+            <div className="flex min-w-0 items-start gap-2">
+              <div className="min-w-0">
+                <h1 className="text-sm font-extrabold tracking-tight text-slate-100 truncate">
+                  Fleet Manager Dashboard
+                </h1>
+                <p className="text-[11px] text-slate-400 truncate">
+                  Monitor vehicles, drivers, and fleet operations.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDashboardRefresh}
+                disabled={dashboardRefreshing}
+                aria-label="Refresh dashboard data"
+                aria-busy={dashboardRefreshing}
+                title="Refresh dashboard data"
+                className="mt-0.5 inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950/70 p-1.5 text-slate-400 transition-colors hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${dashboardRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+              </button>
             </div>
           </div>
 
