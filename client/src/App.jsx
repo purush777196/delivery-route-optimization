@@ -17,6 +17,7 @@ import StopList from './components/StopList';
 import RouteStats from './components/RouteStats';
 import HistoryDrawer from './components/HistoryDrawer';
 import DriverPanel from './components/DriverPanel';
+import { mergeDuplicateStops } from './utils/geoUtils';
 import {
   deleteDepot as apiDeleteDepot,
   deleteRoute,
@@ -685,6 +686,7 @@ export default function App() {
           timeWindow: stop.timeWindow || 'Anytime',
           status: 'Pending',
           priority: stop.priority || 'normal',
+          ...(stop.deliveryNotes ? { deliveryNotes: stop.deliveryNotes } : {}),
           legDistanceKm: 0,
           legDurationMin: 0,
         })),
@@ -697,6 +699,15 @@ export default function App() {
       // The MapController in MapView will auto-fit when stops.length changes
     }, 0);
   };
+
+  const handleMergeDuplicates = useCallback(() => {
+    invalidateOptimization();
+    setStops((prev) => {
+      const merged = mergeDuplicateStops(prev);
+      setOriginalStopsSnapshot(merged);
+      return merged;
+    });
+  }, [invalidateOptimization]);
 
   const handleOptimize = async () => {
     if (stops.length < 2) {
@@ -1188,6 +1199,7 @@ export default function App() {
               onLoadDemo={handleLoadDemo}
               onClearStops={handleClearStops}
               onImportCsv={handleImportCsv}
+              onMergeDuplicates={handleMergeDuplicates}
               savedDepots={savedDepots}
               depotsLoading={depotsLoading}
               onSelectSavedDepot={handleSelectSavedDepot}
