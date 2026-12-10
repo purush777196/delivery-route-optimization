@@ -418,6 +418,7 @@ export default function StopList({
     handleCopyText(stop, `${stop.lat}, ${stop.lng}`, 'coordinates');
 
   const handleCopyStopName = (stop) => handleCopyText(stop, stop.label, 'name');
+  const handleCopyAddress = (stop) => handleCopyText(stop, stop.address, 'address');
 
   const handleApplySort = () => {
     if (!onApplySort || filters.sortBy === 'current') return;
@@ -935,6 +936,38 @@ export default function StopList({
                       <p className="min-w-0 flex-1 truncate text-[11px] text-slate-400">
                         {stop.address || `${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`}
                       </p>
+                      {!stop.isDepot && typeof stop.address === 'string' && stop.address.trim() && (
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'address' && (
+                            <span
+                              role={copyFeedback.status === 'error' ? 'alert' : 'status'}
+                              className={`text-[10px] ${
+                                copyFeedback.status === 'error' ? 'text-rose-300' : 'text-emerald-300'
+                              }`}
+                            >
+                              {copyFeedback.status === 'error' ? 'Copy failed' : 'Copied!'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyAddress(stop);
+                            }}
+                            aria-label={`Copy address for ${stop.label}`}
+                            title="Copy address"
+                            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                          >
+                            {copyFeedback?.stopId === stop.id &&
+                            copyFeedback.kind === 'address' &&
+                            copyFeedback.status === 'success' ? (
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
                       {!stop.isDepot && mapsUrl && (
                         <div className="inline-flex shrink-0 items-center gap-1">
                           {copyFeedback?.stopId === stop.id && copyFeedback.kind === 'coordinates' && (
