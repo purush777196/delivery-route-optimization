@@ -49,6 +49,7 @@ import PodDbSyncModal from './PodDbSyncModal';
 import AddressBookSyncModal from './AddressBookSyncModal';
 import FleetRosterDbModal from './FleetRosterDbModal';
 import RouteBlueprintsModal from './RouteBlueprintsModal';
+import SettlementsDbModal from './SettlementsDbModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -547,6 +548,12 @@ export default function RouteStats({
       <RouteBlueprintsModal
         depot={optimizedRoute.stops?.find((s) => s.isDepot) || null}
         driverRoutes={optimizedRoute.drivers || []}
+      />
+
+      {/* Shift Settlements DB Modal (SQLite-backed) */}
+      <SettlementsDbModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
       />
 
       {/* Routing source & Save form */}
