@@ -11,6 +11,7 @@ import fleetExpensesApi from './routes/fleetExpenses.js';
 import deliveryIncidentsApi from './routes/deliveryIncidents.js';
 import customerFeedbackApi from './routes/customerFeedback.js';
 import serviceZonesApi from './routes/serviceZones.js';
+import notificationLogsApi from './routes/notificationLogs.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
@@ -29,6 +30,7 @@ app.use('/api/fleet-expenses', fleetExpensesApi);
 app.use('/api/delivery-incidents', deliveryIncidentsApi);
 app.use('/api/customer-feedback', customerFeedbackApi);
 app.use('/api/service-zones', serviceZonesApi);
+app.use('/api/notification-logs', notificationLogsApi);
 
 app.use((err, _req, res, _next) => {
   console.error('Unhandled server error:', err);

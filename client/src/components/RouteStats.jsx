@@ -54,6 +54,7 @@ import FleetExpensesDbModal from './FleetExpensesDbModal';
 import IncidentsDbModal from './IncidentsDbModal';
 import CustomerFeedbackDbModal from './CustomerFeedbackDbModal';
 import ServiceZonesDbModal from './ServiceZonesDbModal';
+import NotificationOutboxDbModal from './NotificationOutboxDbModal';
 import { calculateFleetUtilization } from '../utils/fleetUtilization';
 import { getVehicleProfile } from '../utils/vehicleProfiles';
 import { calculateAllDriversShiftStatus } from '../utils/shiftCalculator';
@@ -580,6 +581,12 @@ export default function RouteStats({
 
       {/* Service Zones & Territory Rules DB Modal (SQLite-backed) */}
       <ServiceZonesDbModal
+        driverRoutes={optimizedRoute.drivers || []}
+        drivers={optimizedRoute.driverRoster || []}
+      />
+
+      {/* Notification Outbox & ETA Alert Logs DB Modal (SQLite-backed) */}
+      <NotificationOutboxDbModal
         driverRoutes={optimizedRoute.drivers || []}
         drivers={optimizedRoute.driverRoster || []}
       />
